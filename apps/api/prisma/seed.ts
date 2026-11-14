@@ -1,0 +1,449 @@
+import {
+  PrismaClient,
+  UserRole,
+  VerificationStatus,
+  SubscriptionTier,
+  SubscriptionStatus,
+  DeliveryMode,
+  AdminRoleType,
+} from '@prisma/client';
+
+const prisma = new PrismaClient();
+
+async function main() {
+  console.log('🌱 Starting YourMart production-grade database seed...');
+
+  // 1. Seed System Roles
+  console.log('  -> Seeding Admin Roles...');
+  const superAdminRole = await prisma.role.upsert({
+    where: { name: AdminRoleType.SUPER_ADMIN },
+    update: {},
+    create: {
+      name: AdminRoleType.SUPER_ADMIN,
+      description: 'Full unrestricted platform access and governance',
+    },
+  });
+
+  // 2. Seed Super Admin User
+  console.log('  -> Seeding Super Admin user...');
+  const adminUser = await prisma.user.upsert({
+    where: { phone: '+919999999999' },
+    update: {},
+    create: {
+      phone: '+919999999999',
+      email: 'admin@yourmart.com',
+      name: 'YourMart Super Admin',
+      role: UserRole.ADMIN,
+      isActive: true,
+    },
+  });
+
+  await prisma.userRoleMapping.upsert({
+    where: {
+      userId_roleId: {
+        userId: adminUser.id,
+        roleId: superAdminRole.id,
+      },
+    },
+    update: {},
+    create: {
+      userId: adminUser.id,
+      roleId: superAdminRole.id,
+    },
+  });
+
+  // 3. Seed Subscription Plans
+  console.log('  -> Seeding Subscription Plans (Starter, Growth, Business)...');
+  const starterPlan = await prisma.subscriptionPlan.upsert({
+    where: { tier: SubscriptionTier.STARTER },
+    update: {},
+    create: {
+      tier: SubscriptionTier.STARTER,
+      name: 'Starter Plan',
+      description: 'Ideal for small local neighborhood stores starting online sales.',
+      monthlyPrice: 299.0,
+      annualPrice: 2990.0,
+      maxShops: 1,
+      maxProductsPerShop: 100,
+      features: {
+        deliveryModes: ['VENDOR_MANAGED'],
+        analytics: 'BASIC',
+        offers: false,
+        staffAccounts: 1,
+      },
+      isActive: true,
+    },
+  });
+
+  const growthPlan = await prisma.subscriptionPlan.upsert({
+    where: { tier: SubscriptionTier.GROWTH },
+    update: {},
+    create: {
+      tier: SubscriptionTier.GROWTH,
+      name: 'Growth Plan',
+      description: 'For growing merchants with fleet delivery, promotional offers & enhanced reports.',
+      monthlyPrice: 599.0,
+      annualPrice: 5990.0,
+      maxShops: 1,
+      maxProductsPerShop: 500,
+      features: {
+        deliveryModes: ['VENDOR_MANAGED', 'YOURMART_MANAGED'],
+        analytics: 'ENHANCED',
+        offers: true,
+        staffAccounts: 3,
+      },
+      isActive: true,
+    },
+  });
+
+  const businessPlan = await prisma.subscriptionPlan.upsert({
+    where: { tier: SubscriptionTier.BUSINESS },
+    update: {},
+    create: {
+      tier: SubscriptionTier.BUSINESS,
+      name: 'Business Plan',
+      description: 'For high-volume retail chains with up to 5 shops and priority fleet fulfillment.',
+      monthlyPrice: 999.0,
+      annualPrice: 9990.0,
+      maxShops: 5,
+      maxProductsPerShop: 2000,
+      features: {
+        deliveryModes: ['VENDOR_MANAGED', 'YOURMART_MANAGED'],
+        analytics: 'ADVANCED',
+        offers: true,
+        staffAccounts: 10,
+      },
+      isActive: true,
+    },
+  });
+
+  // 4. Seed Pilot Service Area
+  console.log('  -> Seeding Service Area (Bangalore Cluster)...');
+  const serviceArea = await prisma.serviceArea.upsert({
+    where: { id: '00000000-0000-0000-0000-000000000001' },
+    update: {},
+    create: {
+      id: '00000000-0000-0000-0000-000000000001',
+      name: 'Indiranagar & Koramangala Cluster',
+      city: 'Bangalore',
+      isActive: true,
+    },
+  });
+
+  // 5. Seed Vendor Categories
+  console.log('  -> Seeding Vendor Category...');
+  const groceryCategory = await prisma.vendorCategory.upsert({
+    where: { slug: 'groceries' },
+    update: {},
+    create: {
+      name: 'Groceries & Fresh Produce',
+      slug: 'groceries',
+      description: 'Daily fresh fruits, vegetables, dairy, pulses, and pantry essentials',
+      isActive: true,
+    },
+  });
+
+  // 6. Seed Product Categories
+  console.log('  -> Seeding Product Categories...');
+  const fruitsCategory = await prisma.productCategory.upsert({
+    where: { slug: 'fresh-fruits' },
+    update: {},
+    create: {
+      name: 'Fresh Fruits',
+      slug: 'fresh-fruits',
+      iconUrl: '🍎',
+    },
+  });
+
+  const dairyCategory = await prisma.productCategory.upsert({
+    where: { slug: 'dairy-bakery' },
+    update: {},
+    create: {
+      name: 'Dairy & Milk',
+      slug: 'dairy-bakery',
+      iconUrl: '🥛',
+    },
+  });
+
+  const staplesCategory = await prisma.productCategory.upsert({
+    where: { slug: 'daily-staples' },
+    update: {},
+    create: {
+      name: 'Daily Staples & Grains',
+      slug: 'daily-staples',
+      iconUrl: '🌾',
+    },
+  });
+
+  // 7. Seed Pilot Vendor User & Profile
+  console.log('  -> Seeding Pilot Merchant Profile...');
+  const vendorUser = await prisma.user.upsert({
+    where: { phone: '+919845011223' },
+    update: {},
+    create: {
+      phone: '+919845011223',
+      email: 'manoj@royalfruits.com',
+      name: 'Manoj Kumar',
+      role: UserRole.VENDOR,
+      isActive: true,
+    },
+  });
+
+  const vendor = await prisma.vendor.upsert({
+    where: { userId: vendorUser.id },
+    update: {},
+    create: {
+      userId: vendorUser.id,
+      businessName: 'Royal Fruits & Veggies LLP',
+      ownerName: 'Manoj Kumar',
+      gstin: '29ABCDE1234F1Z5',
+      pan: 'ABCDE1234F',
+      verificationStatus: VerificationStatus.APPROVED,
+    },
+  });
+
+  // Active 60-day Growth Subscription for Pilot Vendor
+  const activeSub = await prisma.subscription.findFirst({
+    where: { vendorId: vendor.id, status: SubscriptionStatus.ACTIVE },
+  });
+
+  if (!activeSub) {
+    await prisma.subscription.create({
+      data: {
+        vendorId: vendor.id,
+        planId: growthPlan.id,
+        status: SubscriptionStatus.ACTIVE,
+        startAt: new Date(),
+        endAt: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000), // 60 days pilot
+      },
+    });
+  }
+
+  // 8. Seed Pilot Shop
+  console.log('  -> Seeding Pilot Shop (Fresh Greens Superstore)...');
+  const shop = await prisma.shop.upsert({
+    where: { slug: 'fresh-greens-superstore' },
+    update: {},
+    create: {
+      vendorId: vendor.id,
+      categoryId: groceryCategory.id,
+      name: 'Fresh Greens Superstore',
+      slug: 'fresh-greens-superstore',
+      description: 'Finest organic fruits, farm-fresh vegetables and daily dairy essentials.',
+      street: '12th Main Road, HAL 2nd Stage, Indiranagar',
+      city: 'Bangalore',
+      state: 'Karnataka',
+      postalCode: '560038',
+      latitude: 12.9716,
+      longitude: 77.5946,
+      deliveryRadiusKm: 8.0,
+      minOrderAmount: 150.0,
+      isOpen: true,
+      isVerified: true,
+    },
+  });
+
+  // Shop Operating Hours (Mon-Sun 08:00 - 22:00)
+  for (let day = 0; day <= 6; day++) {
+    await prisma.shopHour.upsert({
+      where: { shopId_dayOfWeek: { shopId: shop.id, dayOfWeek: day } },
+      update: {},
+      create: {
+        shopId: shop.id,
+        dayOfWeek: day,
+        openTime: '08:00',
+        closeTime: '22:00',
+        isClosed: false,
+      },
+    });
+  }
+
+  // Shop Delivery Configuration
+  await prisma.shopDeliverySetting.upsert({
+    where: { shopId: shop.id },
+    update: {},
+    create: {
+      shopId: shop.id,
+      mode: DeliveryMode.YOURMART_MANAGED,
+      baseDeliveryFee: 30.0,
+      perKmRate: 10.0,
+      freeDeliveryThreshold: 500.0,
+    },
+  });
+
+  // 9. Seed Master Products & Shop Inventory
+  console.log('  -> Seeding Products & Shelf Inventory...');
+  const productsToSeed = [
+    {
+      name: 'Organic Alphonso Mango (1 kg)',
+      category: fruitsCategory,
+      brand: 'Ratnagiri Fresh',
+      description: 'Handpicked naturally ripened Alphonso mangoes with rich aroma and sweetness.',
+      price: 320.0,
+      mrp: 380.0,
+      stock: 15,
+    },
+    {
+      name: 'Fresh Tender Coconut (1 Piece)',
+      category: fruitsCategory,
+      brand: 'Mysore Farms',
+      description: 'Sweet and hydrating fresh green tender coconut packed with natural electrolytes.',
+      price: 65.0,
+      mrp: 75.0,
+      stock: 30,
+    },
+    {
+      name: 'Farm Fresh Cow Milk (500 ml)',
+      category: dairyCategory,
+      brand: 'Nandini',
+      description: 'Pasteurized homogenized pure cow milk rich in protein and calcium.',
+      price: 34.0,
+      mrp: 34.0,
+      stock: 25,
+    },
+    {
+      name: 'Fresh Coriander & Mint Leaves',
+      category: fruitsCategory,
+      brand: 'Farm Direct',
+      description: 'Crisp, fragrant coriander and mint bunch sourced directly from local organic farms.',
+      price: 25.0,
+      mrp: 30.0,
+      stock: 10,
+    },
+    {
+      name: 'Organic Whole Wheat Sharbati Atta (5 kg)',
+      category: staplesCategory,
+      brand: 'Aashirvaad Select',
+      description: '100% MP Sharbati wheat flour for soft, golden rotis.',
+      price: 245.0,
+      mrp: 275.0,
+      stock: 20,
+    },
+  ];
+
+  for (const p of productsToSeed) {
+    const product = await prisma.product.create({
+      data: {
+        categoryId: p.category.id,
+        name: p.name,
+        brand: p.brand,
+        description: p.description,
+      },
+    });
+
+    const shopProduct = await prisma.shopProduct.create({
+      data: {
+        shopId: shop.id,
+        productId: product.id,
+        price: p.price,
+        mrp: p.mrp,
+        isActive: true,
+      },
+    });
+
+    await prisma.inventory.create({
+      data: {
+        shopProductId: shopProduct.id,
+        quantity: p.stock,
+        reservedQuantity: 0,
+      },
+    });
+  }
+
+  // 10. Seed Customer User & Delivery Address
+  console.log('  -> Seeding Pilot Customer Profile & Address...');
+  const customerUser = await prisma.user.upsert({
+    where: { phone: '+919876543210' },
+    update: {},
+    create: {
+      phone: '+919876543210',
+      email: 'priya@gmail.com',
+      name: 'Priya Sharma',
+      role: UserRole.CUSTOMER,
+      isActive: true,
+    },
+  });
+
+  await prisma.address.create({
+    data: {
+      userId: customerUser.id,
+      name: 'Home',
+      street: 'Flat 302, Green Glen Layout, Indiranagar',
+      city: 'Bangalore',
+      state: 'Karnataka',
+      postalCode: '560038',
+      latitude: 12.978,
+      longitude: 77.601, // ~1.1 km from shop
+      isDefault: true,
+    },
+  });
+
+  // 11. Seed Delivery Partner
+  console.log('  -> Seeding Verified Fleet Driver...');
+  const driverUser = await prisma.user.upsert({
+    where: { phone: '+919741088990' },
+    update: {},
+    create: {
+      phone: '+919741088990',
+      name: 'Karthik Raja',
+      role: UserRole.DELIVERY_PARTNER,
+      isActive: true,
+    },
+  });
+
+  await prisma.deliveryPartner.upsert({
+    where: { userId: driverUser.id },
+    update: {},
+    create: {
+      userId: driverUser.id,
+      vehicleType: 'BIKE',
+      isOnline: true,
+      isVerified: true,
+      currentLat: 12.972,
+      currentLng: 77.595,
+      lastLocationAt: new Date(),
+    },
+  });
+
+  // 12. Seed Promotional Coupons
+  console.log('  -> Seeding Promotional Coupons...');
+  await prisma.coupon.upsert({
+    where: { code: 'WELCOME50' },
+    update: {},
+    create: {
+      code: 'WELCOME50',
+      discountType: 'PERCENTAGE',
+      discountValue: 50.0,
+      minOrderValue: 200.0,
+      maxDiscount: 100.0,
+      validFrom: new Date(),
+      validUntil: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
+      isActive: true,
+    },
+  });
+
+  await prisma.coupon.upsert({
+    where: { code: 'FREESHIP' },
+    update: {},
+    create: {
+      code: 'FREESHIP',
+      discountType: 'FIXED',
+      discountValue: 30.0,
+      minOrderValue: 350.0,
+      validFrom: new Date(),
+      validUntil: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
+      isActive: true,
+    },
+  });
+
+  console.log('✅ YourMart database seeding completed successfully!');
+}
+
+main()
+  .catch((e) => {
+    console.error('❌ Seeding failed:', e);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });
