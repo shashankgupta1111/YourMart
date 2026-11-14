@@ -6,8 +6,7 @@ WORKDIR /app
 FROM base AS dependencies
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml* ./
 COPY apps/admin-panel/package.json ./apps/admin-panel/
-COPY packages/shared-types/package.json* ./packages/shared-types/
-COPY packages/ui-tokens/package.json* ./packages/ui-tokens/
+COPY packages/ ./packages/
 RUN pnpm install --frozen-lockfile
 
 FROM dependencies AS builder
