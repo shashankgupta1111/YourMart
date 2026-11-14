@@ -1,0 +1,20 @@
+rootProject.name = 'VendorApp'
+
+def resolveFromReactNative(String pkg) {
+    def nodeCmd = ["node", "-e", "const r = require('module').createRequire(require.resolve('react-native/package.json')); console.log(r.resolve('${pkg}/package.json'))"]
+    def proc = nodeCmd.execute(null, rootDir)
+    proc.waitFor()
+    if (proc.exitValue() == 0) {
+        return new File(proc.text.trim()).parentFile
+    }
+    return new File(rootDir, "../../node_modules/${pkg}")
+}
+
+def cliAndroidDir = resolveFromReactNative("@react-native-community/cli-platform-android")
+apply from: new File(cliAndroidDir, "native_modules.gradle")
+applyNativeModulesSettingsGradle(settings)
+
+include ':app'
+
+def gradlePluginDir = resolveFromReactNative("@react-native/gradle-plugin")
+includeBuild(gradlePluginDir)
