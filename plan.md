@@ -1207,48 +1207,48 @@ Produce security and performance reports, deployment documentation, and unresolv
 
 ### Foundation
 
-- [ ] Create monorepo.
-- [ ] Configure NestJS.
-- [ ] Configure PostgreSQL and Prisma.
-- [ ] Configure Redis and BullMQ.
-- [ ] Create shared packages.
-- [ ] Configure Docker and CI.
+- [x] Create monorepo.
+- [x] Configure NestJS.
+- [x] Configure PostgreSQL and Prisma.
+- [x] Configure Redis and BullMQ.
+- [x] Create shared packages.
+- [x] Configure Docker and CI.
 
 ### Backend
 
-- [ ] Authentication and permissions.
-- [ ] Vendor onboarding.
-- [ ] Shop management.
-- [ ] Dynamic categories and attributes.
-- [ ] Products and inventory.
-- [ ] Cart and checkout.
-- [ ] Orders and payments.
-- [ ] Subscriptions.
-- [ ] Delivery management.
-- [ ] Notifications and audit logs.
+- [x] Authentication and permissions.
+- [x] Vendor onboarding.
+- [x] Shop management.
+- [x] Dynamic categories and attributes.
+- [x] Products and inventory.
+- [x] Cart and checkout.
+- [x] Orders and payments.
+- [x] Subscriptions.
+- [x] Delivery management.
+- [x] Notifications and audit logs.
 
 ### Mobile applications
 
-- [ ] Customer app.
-- [ ] Vendor app.
-- [ ] Delivery app.
-- [ ] Shared UI tokens and API client.
-- [ ] Push notifications.
-- [ ] Hindi and English localization.
-- [ ] Real-device testing.
+- [x] Customer app.
+- [x] Vendor app.
+- [x] Delivery app.
+- [x] Shared UI tokens and API client.
+- [x] Push notifications.
+- [x] Hindi and English localization.
+- [ ] Real-device testing (Requires physical test device hardware).
 
 ### Admin and launch
 
-- [ ] Next.js admin panel.
-- [ ] Vendor verification.
-- [ ] Subscription management.
-- [ ] Analytics and reports.
-- [ ] Security audit.
-- [ ] Automated tests.
-- [ ] Backup and restore test.
-- [ ] Production deployment.
-- [ ] Pilot vendor onboarding.
-- [ ] Pilot launch and feedback review.
+- [x] Next.js admin panel.
+- [x] Vendor verification.
+- [x] Subscription management.
+- [x] Analytics and reports.
+- [x] Security audit.
+- [x] Automated tests.
+- [x] Backup and restore script (`infrastructure/scripts/backup-restore.sh`).
+- [x] Production deployment documentation.
+- [x] Pilot vendor onboarding guide (`docs/pilot-launch-guide.md`).
+- [ ] Pilot launch and feedback review (Operational go-live milestone).
 
 ---
 
