@@ -295,8 +295,7 @@ export class PaymentsService {
           paymentId: payment.id,
           amount: refundAmount,
           reason: dto.reason,
-          status: 'COMPLETED',
-          razorpayRefundId: `rfnd_${Date.now().toString().slice(-8)}`,
+          status: PaymentStatus.COMPLETED,
         },
       });
 

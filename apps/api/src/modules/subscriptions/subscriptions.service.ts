@@ -214,7 +214,7 @@ export class SubscriptionsService {
       data: {
         vendorId,
         planId: plan.id,
-        status: SubscriptionStatus.PENDING,
+        status: SubscriptionStatus.ACTIVE,
         startAt: now,
         endAt,
       },

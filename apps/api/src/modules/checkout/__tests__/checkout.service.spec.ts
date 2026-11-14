@@ -31,7 +31,7 @@ describe('CheckoutService', () => {
     deliveryRadiusKm: 10,
     minOrderAmount: 100,
     deliverySettings: {
-      mode: DeliveryMode.YOURMART_FLEET,
+      mode: DeliveryMode.YOURMART_MANAGED,
       baseDeliveryFee: 30,
       perKmRate: 10,
       freeDeliveryThreshold: 500,

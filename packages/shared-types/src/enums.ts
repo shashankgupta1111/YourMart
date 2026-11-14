@@ -33,6 +33,17 @@ export enum DeliveryMode {
   YOURMART_MANAGED = 'YOURMART_MANAGED',
 }
 
+export enum DeliveryStatus {
+  UNASSIGNED = 'UNASSIGNED',
+  OFFERED = 'OFFERED',
+  ASSIGNED = 'ASSIGNED',
+  PICKED_UP = 'PICKED_UP',
+  ARRIVED = 'ARRIVED',
+  DELIVERED = 'DELIVERED',
+  FAILED = 'FAILED',
+  CANCELLED = 'CANCELLED',
+}
+
 export enum PaymentMethod {
   ONLINE_RAZORPAY = 'ONLINE_RAZORPAY',
   CASH_ON_DELIVERY = 'CASH_ON_DELIVERY',
@@ -51,11 +62,17 @@ export enum VerificationStatus {
   REJECTED = 'REJECTED',
 }
 
+export const VendorStatus = VerificationStatus;
+export type VendorStatus = VerificationStatus;
+
 export enum SubscriptionPlanTier {
   STARTER = 'STARTER',
   GROWTH = 'GROWTH',
   BUSINESS = 'BUSINESS',
 }
+
+export const SubscriptionTier = SubscriptionPlanTier;
+export type SubscriptionTier = SubscriptionPlanTier;
 
 export enum SubscriptionStatus {
   ACTIVE = 'ACTIVE',

@@ -138,7 +138,6 @@ async function main() {
     create: {
       name: 'Groceries & Fresh Produce',
       slug: 'groceries',
-      description: 'Daily fresh fruits, vegetables, dairy, pulses, and pantry essentials',
       isActive: true,
     },
   });
@@ -151,7 +150,6 @@ async function main() {
     create: {
       name: 'Fresh Fruits',
       slug: 'fresh-fruits',
-      iconUrl: '🍎',
     },
   });
 
@@ -161,7 +159,6 @@ async function main() {
     create: {
       name: 'Dairy & Milk',
       slug: 'dairy-bakery',
-      iconUrl: '🥛',
     },
   });
 
@@ -171,7 +168,6 @@ async function main() {
     create: {
       name: 'Daily Staples & Grains',
       slug: 'daily-staples',
-      iconUrl: '🌾',
     },
   });
 
@@ -367,7 +363,7 @@ async function main() {
   await prisma.address.create({
     data: {
       userId: customerUser.id,
-      name: 'Home',
+      label: 'Home',
       street: 'Flat 302, Green Glen Layout, Indiranagar',
       city: 'Bangalore',
       state: 'Karnataka',

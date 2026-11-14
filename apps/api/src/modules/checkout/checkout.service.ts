@@ -190,7 +190,7 @@ export class CheckoutService {
       shopId: shop.id,
       shopName: shop.name,
       addressId: address.id,
-      deliveryMode: settings?.mode || DeliveryMode.VENDOR_MANAGED,
+      deliveryMode: (settings?.mode as unknown as DeliveryMode) || DeliveryMode.VENDOR_MANAGED,
       distanceKm,
       items,
       subtotal: Math.round(subtotal * 100) / 100,

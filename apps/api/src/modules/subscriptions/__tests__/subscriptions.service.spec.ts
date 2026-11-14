@@ -1,7 +1,7 @@
 import { BadRequestException, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { SubscriptionsService } from '../subscriptions.service';
 import { BillingCycle } from '../dto/checkout-subscription.dto';
-import { SubscriptionStatus, SubscriptionTier } from '@yourmart/shared-types';
+import { SubscriptionStatus, SubscriptionPlanTier } from '@yourmart/shared-types';
 
 describe('SubscriptionsService', () => {
   let service: SubscriptionsService;
@@ -65,7 +65,7 @@ describe('SubscriptionsService', () => {
 
   const mockPlan = {
     id: 'plan-growth',
-    tier: SubscriptionTier.GROWTH,
+    tier: SubscriptionPlanTier.GROWTH,
     name: 'Growth Plan',
     monthlyPrice: 599.0,
     annualPrice: 5990.0,
@@ -81,7 +81,7 @@ describe('SubscriptionsService', () => {
 
       const plans = await service.listPlans(true);
       expect(plans).toHaveLength(1);
-      expect(plans[0].name).toBe('Growth Plan');
+      expect(plans[0]?.name).toBe('Growth Plan');
     });
 
     it('should seed default plans if none exist in the database', async () => {
@@ -131,7 +131,7 @@ describe('SubscriptionsService', () => {
       mockPrisma.subscriptionPlan.findUnique.mockResolvedValue(mockPlan);
       mockPrisma.subscription.create.mockResolvedValue({
         id: 'sub-new',
-        status: SubscriptionStatus.PENDING,
+        status: SubscriptionStatus.ACTIVE,
       });
 
       const checkout = await service.checkoutSubscription('vendor-1', {
@@ -153,7 +153,7 @@ describe('SubscriptionsService', () => {
       mockPrisma.subscriptionPlan.findUnique.mockResolvedValue(mockPlan);
       mockPrisma.subscription.create.mockResolvedValue({
         id: 'sub-new',
-        status: SubscriptionStatus.PENDING,
+        status: SubscriptionStatus.ACTIVE,
       });
 
       const checkout = await service.checkoutSubscription('vendor-1', {

@@ -38,7 +38,10 @@ export const useCartStore = create<CartState>((set, get) => ({
 
     if (existingIndex > -1) {
       const updated = [...current.items];
-      updated[existingIndex].quantity += 1;
+      const existing = updated[existingIndex];
+      if (existing) {
+        existing.quantity += 1;
+      }
       set({ items: updated });
     } else {
       set({

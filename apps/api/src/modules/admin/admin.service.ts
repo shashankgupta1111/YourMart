@@ -10,7 +10,7 @@ import {
   AdminQueryUsersDto,
   CreateCouponDto,
 } from './dto';
-import { UserRole, VendorStatus, OrderStatus } from '@yourmart/shared-types';
+import { UserRole, VerificationStatus, OrderStatus } from '@yourmart/shared-types';
 
 @Injectable()
 export class AdminService {
@@ -45,7 +45,7 @@ export class AdminService {
       this.prisma.user.count({ where: { role: UserRole.CUSTOMER } }),
       this.prisma.user.count({ where: { role: UserRole.VENDOR } }),
       this.prisma.user.count({ where: { role: UserRole.DELIVERY_PARTNER } }),
-      this.prisma.vendor.count({ where: { status: VendorStatus.PENDING_VERIFICATION } }),
+      this.prisma.vendor.count({ where: { verificationStatus: VerificationStatus.PENDING } }),
       this.prisma.shop.count(),
       this.prisma.shop.count({ where: { isOpen: true } }),
       this.prisma.order.count(),

@@ -6,6 +6,7 @@ import {
   ScrollView,
   TouchableOpacity,
   TextInput,
+  Alert,
 } from 'react-native';
 import { useCartStore } from '../stores/cartStore';
 import { spacing, radii } from '@yourmart/ui-tokens';
@@ -24,9 +25,9 @@ export function CartScreen({ navigation }: any) {
   function applyCoupon() {
     if (coupon.toUpperCase() === 'SAVE50' && itemTotal >= 200) {
       setDiscount(50);
-      alert('Coupon SAVE50 applied! ₹50 discount');
+      Alert.alert('Coupon Applied', 'Coupon SAVE50 applied! ₹50 discount');
     } else if (coupon) {
-      alert('Invalid coupon or minimum order of ₹200 not reached');
+      Alert.alert('Invalid Coupon', 'Invalid coupon or minimum order of ₹200 not reached');
     }
   }
 
