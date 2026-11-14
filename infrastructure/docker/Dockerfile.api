@@ -1,0 +1,29 @@
+# Multi-stage Dockerfile for NestJS API (@yourmart/api)
+FROM node:20-alpine AS base
+RUN npm install -g pnpm@8.9.0
+WORKDIR /app
+
+FROM base AS dependencies
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml* ./
+COPY apps/api/package.json ./apps/api/
+COPY packages/shared-types/package.json* ./packages/shared-types/
+COPY packages/validation/package.json* ./packages/validation/
+RUN pnpm install --frozen-lockfile
+
+FROM dependencies AS builder
+COPY . .
+RUN pnpm --filter @yourmart/api build
+
+FROM base AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 nestjs
+
+COPY --from=dependencies /app/node_modules ./node_modules
+COPY --from=builder /app/apps/api/dist ./apps/api/dist
+COPY --from=builder /app/apps/api/prisma ./apps/api/prisma
+COPY --from=builder /app/apps/api/package.json ./apps/api/package.json
+
+USER nestjs
+EXPOSE 4000
+CMD ["node", "apps/api/dist/main.js"]

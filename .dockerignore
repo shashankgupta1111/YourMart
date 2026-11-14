@@ -1,0 +1,16 @@
+node_modules
+.pnpm-store
+dist
+build
+.next
+.git
+.agents
+.env
+.env.local
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.DS_Store
+coverage
+.cache
+*.tsbuildinfo

@@ -1,0 +1,30 @@
+# Multi-stage Dockerfile for Next.js Admin Panel (@yourmart/admin-panel)
+FROM node:20-alpine AS base
+RUN npm install -g pnpm@8.9.0
+WORKDIR /app
+
+FROM base AS dependencies
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml* ./
+COPY apps/admin-panel/package.json ./apps/admin-panel/
+COPY packages/shared-types/package.json* ./packages/shared-types/
+COPY packages/ui-tokens/package.json* ./packages/ui-tokens/
+RUN pnpm install --frozen-lockfile
+
+FROM dependencies AS builder
+COPY . .
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN pnpm --filter @yourmart/admin-panel build
+
+FROM base AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 nextjs
+
+COPY --from=builder /app/apps/admin-panel/public ./apps/admin-panel/public
+COPY --from=builder --chown=nextjs:nodejs /app/apps/admin-panel/.next/standalone ./
+COPY --from=builder --chown=nextjs:nodejs /app/apps/admin-panel/.next/static ./apps/admin-panel/.next/static
+
+USER nextjs
+EXPOSE 3000
+CMD ["node", "apps/admin-panel/server.js"]
