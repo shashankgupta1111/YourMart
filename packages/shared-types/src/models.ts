@@ -5,9 +5,7 @@ import {
   DeliveryMode,
   PaymentMethod,
   PaymentStatus,
-  VerificationStatus,
   SubscriptionPlanTier,
-  SubscriptionStatus,
 } from './enums';
 
 export interface UserProfile {

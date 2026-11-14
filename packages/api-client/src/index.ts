@@ -1,5 +1,5 @@
 import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse } from 'axios';
-import { ApiResponseEnvelope, ApiErrorEnvelope } from '@yourmart/shared-types';
+import { ApiResponseEnvelope } from '@yourmart/shared-types';
 
 export interface ApiClientConfig {
   baseURL: string;
