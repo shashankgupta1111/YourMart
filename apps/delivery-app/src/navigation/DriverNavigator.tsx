@@ -5,6 +5,7 @@ import { Text } from 'react-native';
 import { JobsFeedScreen } from '../screens/JobsFeedScreen';
 import { ActiveTripScreen } from '../screens/ActiveTripScreen';
 import { EarningsScreen } from '../screens/EarningsScreen';
+import { DriverProfileScreen } from '../screens/DriverProfileScreen';
 
 const Tab = createBottomTabNavigator();
 
@@ -51,6 +52,15 @@ export function DriverNavigator() {
           title: 'Driver Earnings',
           tabBarLabel: 'Earnings',
           tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>💵</Text>,
+        }}
+      />
+      <Tab.Screen
+        name="ProfileTab"
+        component={DriverProfileScreen}
+        options={{
+          title: 'Partner Profile',
+          tabBarLabel: 'Profile',
+          tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>👤</Text>,
         }}
       />
     </Tab.Navigator>

@@ -6,6 +6,7 @@ import { DashboardScreen } from '../screens/DashboardScreen';
 import { LiveOrdersScreen } from '../screens/LiveOrdersScreen';
 import { CatalogueScreen } from '../screens/CatalogueScreen';
 import { SubscriptionScreen } from '../screens/SubscriptionScreen';
+import { ShopSettingsScreen } from '../screens/ShopSettingsScreen';
 
 const Tab = createBottomTabNavigator();
 
@@ -61,6 +62,15 @@ export function VendorNavigator() {
           title: 'Subscription',
           tabBarLabel: 'Billing',
           tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>💎</Text>,
+        }}
+      />
+      <Tab.Screen
+        name="SettingsTab"
+        component={ShopSettingsScreen}
+        options={{
+          title: 'Store Settings',
+          tabBarLabel: 'Settings',
+          tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>⚙️</Text>,
         }}
       />
     </Tab.Navigator>
