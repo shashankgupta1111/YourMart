@@ -1,4 +1,5 @@
 import { AppRegistry } from 'react-native';
-import { App } from './src/App';
+import App from './src/App';
 
 AppRegistry.registerComponent('DeliveryApp', () => App);
+AppRegistry.registerComponent('HelloWorld', () => App);

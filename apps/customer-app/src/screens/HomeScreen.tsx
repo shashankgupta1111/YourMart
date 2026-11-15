@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   FlatList,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, spacing, radii } from '@yourmart/ui-tokens';
 
 const CATEGORIES = [
@@ -52,10 +53,14 @@ const NEARBY_SHOPS = [
 ];
 
 export function HomeScreen({ navigation }: any) {
+  const insets = useSafeAreaInsets();
   const [search, setSearch] = useState('');
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={[styles.container, { paddingTop: insets.top > 0 ? insets.top : spacing.md }]}
+      contentContainerStyle={styles.content}
+    >
       {/* Header with Location Pin */}
       <View style={styles.header}>
         <View>
