@@ -9,6 +9,7 @@ import {
   Alert,
 } from 'react-native';
 import { spacing, radii } from '@yourmart/ui-tokens';
+import { Icon } from '../components/Icon';
 
 export function DriverProfileScreen() {
   const [backgroundTracking, setBackgroundTracking] = useState(true);
@@ -24,12 +25,15 @@ export function DriverProfileScreen() {
       <View style={styles.card}>
         <View style={styles.profileHeader}>
           <View style={styles.avatar}>
-            <Text style={{ fontSize: 24 }}>🛵</Text>
+            <Icon name="bike" size={26} color="#059669" />
           </View>
           <View style={{ marginLeft: spacing.sm, flex: 1 }}>
             <Text style={styles.name}>Ramesh Kumar</Text>
             <Text style={styles.subtext}>Partner ID: YM-DRV-8491</Text>
-            <Text style={styles.verifiedBadge}>✓ Verified Partner (DL & Aadhaar Approved)</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 }}>
+              <Icon name="shield" size={13} color="#059669" />
+              <Text style={styles.verifiedBadge}>Verified Partner (DL & Aadhaar Approved)</Text>
+            </View>
           </View>
         </View>
       </View>
@@ -77,7 +81,10 @@ export function DriverProfileScreen() {
 
       {/* SOS / Support Button */}
       <TouchableOpacity style={styles.supportBtn} onPress={handleHelpline}>
-        <Text style={styles.supportBtnText}>📞 Call 24x7 Driver Helpline / SOS</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+          <Icon name="phone" size={16} color="#ffffff" />
+          <Text style={styles.supportBtnText}>Call 24x7 Partner Helpline / SOS</Text>
+        </View>
       </TouchableOpacity>
     </ScrollView>
   );

@@ -1,6 +1,6 @@
 import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Text } from 'react-native';
+import { Icon } from '../components/Icon';
 
 import { JobsFeedScreen } from '../screens/JobsFeedScreen';
 import { ActiveTripScreen } from '../screens/ActiveTripScreen';
@@ -17,13 +17,17 @@ export function DriverNavigator() {
         headerTintColor: '#111827',
         headerTitleStyle: { fontWeight: 'bold' },
         tabBarActiveTintColor: '#059669',
-        tabBarInactiveTintColor: '#6b7280',
+        tabBarInactiveTintColor: '#64748b',
         tabBarStyle: {
-          borderTopColor: '#e5e7eb',
+          borderTopColor: '#e2e8f0',
           backgroundColor: '#ffffff',
-          height: 60,
-          paddingBottom: 8,
+          height: 84,
+          paddingBottom: 26,
           paddingTop: 8,
+        },
+        tabBarLabelStyle: {
+          fontSize: 11,
+          fontWeight: '600',
         },
       }}
     >
@@ -31,27 +35,27 @@ export function DriverNavigator() {
         name="JobsTab"
         component={JobsFeedScreen}
         options={{
-          title: 'Dispatch Jobs',
-          tabBarLabel: 'Jobs Feed',
-          tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>📦</Text>,
+          title: 'Available Deliveries',
+          tabBarLabel: 'Deliveries',
+          tabBarIcon: ({ color }) => <Icon name="package" size={20} color={color} />,
         }}
       />
       <Tab.Screen
         name="ActiveTab"
         component={ActiveTripScreen}
         options={{
-          title: 'Active Navigation',
+          title: 'Active Delivery',
           tabBarLabel: 'Active Trip',
-          tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>🛵</Text>,
+          tabBarIcon: ({ color }) => <Icon name="navigation" size={20} color={color} />,
         }}
       />
       <Tab.Screen
         name="EarningsTab"
         component={EarningsScreen}
         options={{
-          title: 'Driver Earnings',
+          title: 'Partner Earnings',
           tabBarLabel: 'Earnings',
-          tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>💵</Text>,
+          tabBarIcon: ({ color }) => <Icon name="wallet" size={20} color={color} />,
         }}
       />
       <Tab.Screen
@@ -60,7 +64,7 @@ export function DriverNavigator() {
         options={{
           title: 'Partner Profile',
           tabBarLabel: 'Profile',
-          tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>👤</Text>,
+          tabBarIcon: ({ color }) => <Icon name="user" size={20} color={color} />,
         }}
       />
     </Tab.Navigator>

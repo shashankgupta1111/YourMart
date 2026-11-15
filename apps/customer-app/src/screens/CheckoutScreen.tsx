@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { useCartStore } from '../stores/cartStore';
 import { spacing, radii } from '@yourmart/ui-tokens';
+import { Icon } from '../components/Icon';
 
 export function CheckoutScreen({ route, navigation }: any) {
   const { clearCart } = useCartStore();
@@ -39,7 +40,10 @@ export function CheckoutScreen({ route, navigation }: any) {
         {/* Delivery Address Card */}
         <View style={styles.card}>
           <View style={styles.cardHeader}>
-            <Text style={styles.cardTitle}>📍 Delivery Address</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Icon name="pin" size={16} color="#059669" />
+              <Text style={styles.cardTitle}>Delivery Address</Text>
+            </View>
             <TouchableOpacity>
               <Text style={styles.changeLink}>Change</Text>
             </TouchableOpacity>
@@ -52,7 +56,10 @@ export function CheckoutScreen({ route, navigation }: any) {
 
         {/* Delivery Slot */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>⚡ Delivery Preference</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: spacing.sm }}>
+            <Icon name="zap" size={16} color="#059669" />
+            <Text style={styles.cardTitle}>Delivery Preference</Text>
+          </View>
           <View style={styles.slotCard}>
             <Text style={styles.slotTitle}>Instant Express Delivery</Text>
             <Text style={styles.slotSubtitle}>Expected in 20-30 minutes from shop acceptance</Text>
@@ -61,7 +68,10 @@ export function CheckoutScreen({ route, navigation }: any) {
 
         {/* Payment Method Selector */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>💳 Payment Method</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: spacing.sm }}>
+            <Icon name="card" size={16} color="#059669" />
+            <Text style={styles.cardTitle}>Payment Method</Text>
+          </View>
 
           <TouchableOpacity
             style={[

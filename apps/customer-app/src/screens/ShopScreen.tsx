@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { useCartStore } from '../stores/cartStore';
 import { spacing, radii } from '@yourmart/ui-tokens';
+import { Icon } from '../components/Icon';
 
 const SAMPLE_PRODUCTS = [
   {
@@ -92,8 +93,14 @@ export function ShopScreen({ route, navigation }: any) {
           <Text style={styles.shopTitle}>{shop.name}</Text>
           <Text style={styles.shopSub}>Delivery in 20-30 mins &bull; Min Order ₹{shop.minOrderAmount}</Text>
           <View style={styles.tagRow}>
-            <Text style={styles.tag}>⚡ Hyperlocal Express</Text>
-            <Text style={styles.tag}>🛡️ FSSAI Verified</Text>
+            <View style={styles.tag}>
+              <Icon name="zap" size={12} color="#059669" />
+              <Text style={styles.tagText}>Hyperlocal Express</Text>
+            </View>
+            <View style={styles.tag}>
+              <Icon name="shield" size={12} color="#059669" />
+              <Text style={styles.tagText}>FSSAI Verified</Text>
+            </View>
           </View>
         </View>
 
@@ -179,13 +186,18 @@ const styles = StyleSheet.create({
   shopSub: { fontSize: 13, color: '#6b7280', marginTop: 4 },
   tagRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
   tag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#ecfdf5',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  tagText: {
     fontSize: 11,
     fontWeight: '600',
     color: '#065f46',
-    backgroundColor: '#ecfdf5',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
   },
   sectionHeader: { fontSize: 16, fontWeight: '800', color: '#111827', marginVertical: spacing.sm },
   productCard: {

@@ -6,17 +6,24 @@ import {
   ScrollView,
   TextInput,
   TouchableOpacity,
-  FlatList,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, spacing, radii } from '@yourmart/ui-tokens';
+import { Icon, IconName } from '../components/Icon';
 
-const CATEGORIES = [
-  { id: '1', name: 'Fresh Fruits', icon: '🍎' },
-  { id: '2', name: 'Vegetables', icon: '🥦' },
-  { id: '3', name: 'Dairy & Milk', icon: '🥛' },
-  { id: '4', name: 'Bakery & Bread', icon: '🍞' },
-  { id: '5', name: 'Snacks', icon: '🍪' },
+interface CategoryItem {
+  id: string;
+  name: string;
+  iconName: IconName;
+  color: string;
+}
+
+const CATEGORIES: CategoryItem[] = [
+  { id: '1', name: 'Fresh Fruits', iconName: 'fruit', color: '#ef4444' },
+  { id: '2', name: 'Vegetables', iconName: 'vegetable', color: '#10b981' },
+  { id: '3', name: 'Dairy & Milk', iconName: 'dairy', color: '#3b82f6' },
+  { id: '4', name: 'Bakery & Bread', iconName: 'bakery', color: '#f59e0b' },
+  { id: '5', name: 'Snacks & Treats', iconName: 'snacks', color: '#8b5cf6' },
 ];
 
 const NEARBY_SHOPS = [
@@ -65,7 +72,10 @@ export function HomeScreen({ navigation }: any) {
       <View style={styles.header}>
         <View>
           <Text style={styles.locationSubtitle}>DELIVERING TO</Text>
-          <Text style={styles.locationTitle}>Indiranagar, Bangalore ▾</Text>
+          <View style={styles.locationRow}>
+            <Icon name="pin" size={16} color="#059669" />
+            <Text style={styles.locationTitle}>Indiranagar, Bangalore ▾</Text>
+          </View>
         </View>
         <TouchableOpacity
           style={styles.profileBtn}
@@ -77,7 +87,7 @@ export function HomeScreen({ navigation }: any) {
 
       {/* Search Input */}
       <View style={styles.searchBar}>
-        <Text style={styles.searchIcon}>🔍</Text>
+        <Icon name="search" size={18} color="#9ca3af" />
         <TextInput
           style={styles.searchInput}
           placeholder="Search fresh groceries, milk, vegetables..."
@@ -98,7 +108,9 @@ export function HomeScreen({ navigation }: any) {
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll}>
         {CATEGORIES.map((cat) => (
           <TouchableOpacity key={cat.id} style={styles.categoryPill}>
-            <Text style={styles.categoryIcon}>{cat.icon}</Text>
+            <View style={[styles.categoryIconWrap, { backgroundColor: cat.color + '15' }]}>
+              <Icon name={cat.iconName} size={22} color={cat.color} />
+            </View>
             <Text style={styles.categoryText}>{cat.name}</Text>
           </TouchableOpacity>
         ))}
@@ -121,13 +133,20 @@ export function HomeScreen({ navigation }: any) {
               <Text style={styles.shopCategory}>{shop.category}</Text>
             </View>
             <View style={styles.ratingBadge}>
-              <Text style={styles.ratingText}>★ {shop.rating}</Text>
+              <Icon name="star" size={12} color="#f59e0b" />
+              <Text style={styles.ratingText}>{shop.rating}</Text>
             </View>
           </View>
 
           <View style={styles.shopCardFooter}>
-            <Text style={styles.metaBadge}>📍 {shop.distanceKm} km</Text>
-            <Text style={styles.metaBadge}>⚡ {shop.deliveryTimeMinutes} mins</Text>
+            <View style={styles.metaItem}>
+              <Icon name="pin" size={12} color="#6b7280" />
+              <Text style={styles.metaBadge}>{shop.distanceKm} km</Text>
+            </View>
+            <View style={styles.metaItem}>
+              <Icon name="zap" size={12} color="#059669" />
+              <Text style={styles.metaBadge}>{shop.deliveryTimeMinutes} mins</Text>
+            </View>
             <Text style={styles.metaBadge}>Min ₹{shop.minOrderAmount}</Text>
             <Text style={[styles.statusBadge, { color: shop.isOpen ? '#059669' : '#dc2626' }]}>
               {shop.isOpen ? '● Open' : '● Closed'}
@@ -141,88 +160,171 @@ export function HomeScreen({ navigation }: any) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f9fafb' },
-  content: { padding: spacing.md },
+  content: { padding: spacing.md, paddingBottom: spacing['2xl'] },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: spacing.md,
   },
-  locationSubtitle: { fontSize: 11, fontWeight: '700', color: '#059669', letterSpacing: 0.5 },
-  locationTitle: { fontSize: 16, fontWeight: '800', color: '#111827' },
-  profileBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#059669',
-    justifyContent: 'center',
-    alignItems: 'center',
+  locationSubtitle: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#6b7280',
+    letterSpacing: 0.8,
   },
-  profileAvatar: { color: '#ffffff', fontWeight: 'bold', fontSize: 13 },
+  locationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 2,
+  },
+  locationTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#111827',
+  },
+  profileBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#059669',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  profileAvatar: {
+    color: '#ffffff',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#ffffff',
-    borderRadius: radii.lg,
+    borderRadius: radii.xl,
     paddingHorizontal: spacing.md,
-    height: 46,
+    paddingVertical: 10,
+    marginBottom: spacing.md,
     borderWidth: 1,
     borderColor: '#e5e7eb',
-    marginBottom: spacing.md,
+    gap: 8,
   },
-  searchIcon: { marginRight: spacing.sm, fontSize: 15 },
-  searchInput: { flex: 1, fontSize: 14, color: '#111827' },
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    color: '#111827',
+  },
   promoBanner: {
-    backgroundColor: '#ecfdf5',
-    borderWidth: 1,
-    borderColor: '#a7f3d0',
-    borderRadius: radii.lg,
+    backgroundColor: '#064e3b',
+    borderRadius: radii.xl,
     padding: spacing.md,
     marginBottom: spacing.lg,
   },
-  promoTitle: { fontSize: 15, fontWeight: '800', color: '#065f46', marginBottom: 2 },
-  promoText: { fontSize: 12, color: '#047857' },
-  sectionTitle: { fontSize: 16, fontWeight: '800', color: '#111827', marginBottom: spacing.sm },
-  categoryScroll: { marginBottom: spacing.lg },
+  promoTitle: {
+    color: '#34d399',
+    fontWeight: 'bold',
+    fontSize: 16,
+    marginBottom: 4,
+  },
+  promoText: {
+    color: '#d1fae5',
+    fontSize: 13,
+  },
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#111827',
+    marginBottom: spacing.sm,
+  },
+  categoryScroll: {
+    marginBottom: spacing.lg,
+  },
   categoryPill: {
     alignItems: 'center',
-    backgroundColor: '#ffffff',
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-    marginRight: spacing.sm,
+    marginRight: spacing.md,
+    width: 80,
   },
-  categoryIcon: { fontSize: 22, marginBottom: 4 },
-  categoryText: { fontSize: 12, fontWeight: '600', color: '#374151' },
-  storesHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  categoryIconWrap: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 6,
+  },
+  categoryText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#374151',
+    textAlign: 'center',
+  },
+  storesHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
   shopCard: {
     backgroundColor: '#ffffff',
     borderRadius: radii.xl,
     padding: spacing.md,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
     marginBottom: spacing.md,
+    borderWidth: 1,
+    borderColor: '#f3f4f6',
     shadowColor: '#000',
-    shadowOpacity: 0.03,
-    shadowRadius: 4,
-    elevation: 1,
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
   },
-  shopCardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  shopName: { fontSize: 15, fontWeight: '800', color: '#111827' },
-  shopCategory: { fontSize: 12, color: '#6b7280', marginTop: 2 },
-  ratingBadge: { backgroundColor: '#fef3c7', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
-  ratingText: { fontSize: 12, fontWeight: '700', color: '#b45309' },
+  shopCardTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: spacing.sm,
+  },
+  shopName: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#111827',
+  },
+  shopCategory: {
+    fontSize: 13,
+    color: '#6b7280',
+    marginTop: 2,
+  },
+  ratingBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#fef3c7',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: radii.md,
+  },
+  ratingText: {
+    color: '#92400e',
+    fontWeight: '700',
+    fontSize: 12,
+  },
   shopCardFooter: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: spacing.md,
-    paddingTop: spacing.sm,
+    gap: 12,
+    paddingTop: spacing.xs,
     borderTopWidth: 1,
-    borderTopColor: '#f3f4f6',
-    gap: spacing.sm,
+    borderTopColor: '#f9fafb',
   },
-  metaBadge: { fontSize: 11, color: '#4b5563', fontWeight: '500' },
-  statusBadge: { fontSize: 11, fontWeight: '700', marginLeft: 'auto' },
+  metaItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  metaBadge: {
+    fontSize: 12,
+    color: '#6b7280',
+  },
+  statusBadge: {
+    fontSize: 12,
+    fontWeight: '600',
+    marginLeft: 'auto',
+  },
 });

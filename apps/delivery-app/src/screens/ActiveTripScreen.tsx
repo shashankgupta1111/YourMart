@@ -9,6 +9,7 @@ import {
   Alert,
 } from 'react-native';
 import { spacing, radii } from '@yourmart/ui-tokens';
+import { Icon } from '../components/Icon';
 
 export function ActiveTripScreen({ route, navigation }: any) {
   const [stage, setStage] = useState<'PICKUP' | 'OUT_FOR_DELIVERY' | 'COMPLETED'>('PICKUP');
@@ -38,7 +39,7 @@ export function ActiveTripScreen({ route, navigation }: any) {
 
     setStage('COMPLETED');
     Alert.alert(
-      'Delivery Completed! 🎉',
+      'Delivery Completed!',
       `Trip completed successfully! ₹${job.payoutRupees} added to your earnings.`,
       [{ text: 'Great!', onPress: () => navigation.navigate('JobsTab') }],
     );
@@ -61,8 +62,16 @@ export function ActiveTripScreen({ route, navigation }: any) {
       {/* Pickup Card */}
       <View style={[styles.card, stage === 'PICKUP' && styles.cardHighlight]}>
         <View style={styles.cardHeader}>
-          <Text style={styles.cardSection}>🏪 SHOP PICKUP LOCATION</Text>
-          {stage === 'OUT_FOR_DELIVERY' && <Text style={styles.doneBadge}>✓ PICKED UP</Text>}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Icon name="store" size={15} color="#059669" />
+            <Text style={styles.cardSection}>SHOP PICKUP LOCATION</Text>
+          </View>
+          {stage === 'OUT_FOR_DELIVERY' && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <Icon name="check" size={12} color="#059669" />
+              <Text style={styles.doneBadge}>PICKED UP</Text>
+            </View>
+          )}
         </View>
         <Text style={styles.locName}>{job.shopName}</Text>
         <Text style={styles.locAddress}>{job.shopAddress}</Text>
@@ -72,14 +81,17 @@ export function ActiveTripScreen({ route, navigation }: any) {
             style={styles.actionBtn}
             onPress={handleConfirmPickup}
           >
-            <Text style={styles.actionBtnText}>Confirm Order Collected ✓</Text>
+            <Text style={styles.actionBtnText}>Confirm Order Collected</Text>
           </TouchableOpacity>
         )}
       </View>
 
       {/* Customer Drop-off Card */}
       <View style={[styles.card, stage === 'OUT_FOR_DELIVERY' && styles.cardHighlight]}>
-        <Text style={styles.cardSection}>📍 CUSTOMER DROP-OFF LOCATION</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+          <Icon name="pin" size={15} color="#f59e0b" />
+          <Text style={styles.cardSection}>CUSTOMER DROP-OFF LOCATION</Text>
+        </View>
         <Text style={styles.locName}>{job.customerName}</Text>
         <Text style={styles.locAddress}>{job.dropAddress}</Text>
         <Text style={styles.locPhone}>Phone: {job.customerPhone}</Text>

@@ -1,6 +1,7 @@
 import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Text } from 'react-native';
+import { colors } from '@yourmart/ui-tokens';
+import { Icon } from '../components/Icon';
 
 import { DashboardScreen } from '../screens/DashboardScreen';
 import { LiveOrdersScreen } from '../screens/LiveOrdersScreen';
@@ -8,23 +9,32 @@ import { CatalogueScreen } from '../screens/CatalogueScreen';
 import { SubscriptionScreen } from '../screens/SubscriptionScreen';
 import { ShopSettingsScreen } from '../screens/ShopSettingsScreen';
 
-const Tab = createBottomTabNavigator();
+export type VendorTabParamList = {
+  DashboardTab: undefined;
+  OrdersTab: undefined;
+  CatalogueTab: undefined;
+  SubscriptionTab: undefined;
+  SettingsTab: undefined;
+};
+
+const Tab = createBottomTabNavigator<VendorTabParamList>();
 
 export function VendorNavigator() {
   return (
     <Tab.Navigator
       screenOptions={{
-        headerStyle: { backgroundColor: '#ffffff' },
-        headerTintColor: '#111827',
-        headerTitleStyle: { fontWeight: 'bold' },
-        tabBarActiveTintColor: '#059669',
-        tabBarInactiveTintColor: '#6b7280',
+        tabBarActiveTintColor: '#059669', // Emerald brand
+        tabBarInactiveTintColor: '#64748b',
         tabBarStyle: {
-          borderTopColor: '#e5e7eb',
           backgroundColor: '#ffffff',
-          height: 60,
-          paddingBottom: 8,
+          borderTopColor: '#e2e8f0',
+          height: 84,
+          paddingBottom: 26,
           paddingTop: 8,
+        },
+        tabBarLabelStyle: {
+          fontSize: 11,
+          fontWeight: '600',
         },
       }}
     >
@@ -34,7 +44,7 @@ export function VendorNavigator() {
         options={{
           title: 'Store Dashboard',
           tabBarLabel: 'Dashboard',
-          tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>📊</Text>,
+          tabBarIcon: ({ color }) => <Icon name="dashboard" size={20} color={color} />,
         }}
       />
       <Tab.Screen
@@ -43,7 +53,7 @@ export function VendorNavigator() {
         options={{
           title: 'Live Orders',
           tabBarLabel: 'Orders',
-          tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>⚡</Text>,
+          tabBarIcon: ({ color }) => <Icon name="zap" size={20} color={color} />,
         }}
       />
       <Tab.Screen
@@ -52,16 +62,16 @@ export function VendorNavigator() {
         options={{
           title: 'Inventory & Stock',
           tabBarLabel: 'Catalogue',
-          tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>📦</Text>,
+          tabBarIcon: ({ color }) => <Icon name="package" size={20} color={color} />,
         }}
       />
       <Tab.Screen
         name="SubscriptionTab"
         component={SubscriptionScreen}
         options={{
-          title: 'Subscription',
+          title: 'Billing & Plans',
           tabBarLabel: 'Billing',
-          tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>💎</Text>,
+          tabBarIcon: ({ color }) => <Icon name="card" size={20} color={color} />,
         }}
       />
       <Tab.Screen
@@ -70,7 +80,7 @@ export function VendorNavigator() {
         options={{
           title: 'Store Settings',
           tabBarLabel: 'Settings',
-          tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>⚙️</Text>,
+          tabBarIcon: ({ color }) => <Icon name="settings" size={20} color={color} />,
         }}
       />
     </Tab.Navigator>

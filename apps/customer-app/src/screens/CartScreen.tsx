@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { useCartStore } from '../stores/cartStore';
 import { spacing, radii } from '@yourmart/ui-tokens';
+import { Icon } from '../components/Icon';
 
 export function CartScreen({ navigation }: any) {
   const { shopName, items, updateQuantity, clearCart, subtotal } = useCartStore();
@@ -34,7 +35,9 @@ export function CartScreen({ navigation }: any) {
   if (items.length === 0) {
     return (
       <View style={styles.emptyContainer}>
-        <Text style={styles.emptyIcon}>🛒</Text>
+        <View style={{ marginBottom: 16 }}>
+          <Icon name="cart" size={54} color="#9ca3af" strokeWidth={2} />
+        </View>
         <Text style={styles.emptyTitle}>Your cart is empty</Text>
         <Text style={styles.emptySub}>Add fresh products from your favorite neighborhood shop!</Text>
         <TouchableOpacity
@@ -54,7 +57,10 @@ export function CartScreen({ navigation }: any) {
         <View style={styles.shopCard}>
           <Text style={styles.orderingFromLabel}>ORDERING FROM</Text>
           <Text style={styles.shopName}>{shopName}</Text>
-          <Text style={styles.singleShopNotice}>✓ Single-shop isolated cart active</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 }}>
+            <Icon name="check" size={12} color="#059669" />
+            <Text style={styles.singleShopNotice}>Single-shop isolated cart active</Text>
+          </View>
         </View>
 
         {/* Cart Items List */}

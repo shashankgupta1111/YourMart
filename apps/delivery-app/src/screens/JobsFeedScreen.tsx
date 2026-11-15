@@ -11,6 +11,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDriverStore } from '../stores/driverStore';
 import { spacing, radii } from '@yourmart/ui-tokens';
+import { Icon } from '../components/Icon';
 
 interface JobItem {
   id: string;
@@ -115,8 +116,14 @@ export function JobsFeedScreen({ navigation }: any) {
             </View>
 
             <View style={styles.routeBox}>
-              <Text style={styles.routePoint}>📍 Pickup: {job.shopAddress}</Text>
-              <Text style={styles.routePoint}>🏁 Drop: {job.dropArea}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Icon name="store" size={13} color="#059669" />
+                <Text style={styles.routePoint}>Pickup: {job.shopAddress}</Text>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
+                <Icon name="pin" size={13} color="#f59e0b" />
+                <Text style={styles.routePoint}>Drop: {job.dropArea}</Text>
+              </View>
             </View>
 
             <View style={styles.jobFooter}>

@@ -1,7 +1,7 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Text } from 'react-native';
+import { Icon } from '../components/Icon';
 
 import { HomeScreen } from '../screens/HomeScreen';
 import { ShopScreen } from '../screens/ShopScreen';
@@ -24,8 +24,8 @@ function TabNavigator() {
         tabBarStyle: {
           borderTopColor: '#e5e7eb',
           backgroundColor: '#ffffff',
-          height: 60,
-          paddingBottom: 8,
+          height: 84,
+          paddingBottom: 26,
           paddingTop: 8,
         },
       }}
@@ -35,7 +35,7 @@ function TabNavigator() {
         component={HomeScreen}
         options={{
           tabBarLabel: 'Home',
-          tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>🏠</Text>,
+          tabBarIcon: ({ color }) => <Icon name="home" size={20} color={color} />,
         }}
       />
       <Tab.Screen
@@ -43,7 +43,7 @@ function TabNavigator() {
         component={OrdersHistoryScreen}
         options={{
           tabBarLabel: 'Orders',
-          tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>📦</Text>,
+          tabBarIcon: ({ color }) => <Icon name="package" size={20} color={color} />,
         }}
       />
       <Tab.Screen
@@ -51,7 +51,7 @@ function TabNavigator() {
         component={ProfileScreen}
         options={{
           tabBarLabel: 'Profile',
-          tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>👤</Text>,
+          tabBarIcon: ({ color }) => <Icon name="user" size={20} color={color} />,
         }}
       />
     </Tab.Navigator>

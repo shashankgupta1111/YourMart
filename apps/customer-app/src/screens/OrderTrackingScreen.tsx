@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { spacing, radii } from '@yourmart/ui-tokens';
+import { Icon } from '../components/Icon';
 
 const STEPS = [
   { key: 'PLACED', title: 'Order Placed', desc: 'Sent to shop owner', done: true },
@@ -55,7 +56,7 @@ export function OrderTrackingScreen({ route, navigation }: any) {
                   step.done ? styles.dotDone : styles.dotPending,
                 ]}
               >
-                {step.done && <Text style={styles.checkMark}>✓</Text>}
+                {step.done && <Icon name="check" size={10} color="#ffffff" strokeWidth={2} />}
               </View>
               {idx < STEPS.length - 1 && (
                 <View
