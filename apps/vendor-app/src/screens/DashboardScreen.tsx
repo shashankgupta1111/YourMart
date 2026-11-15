@@ -7,14 +7,19 @@ import {
   TouchableOpacity,
   Switch,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useVendorStore } from '../stores/vendorStore';
 import { spacing, radii } from '@yourmart/ui-tokens';
 
 export function DashboardScreen({ navigation }: any) {
+  const insets = useSafeAreaInsets();
   const { businessName, activeShop, toggleShopOpen, subscriptionTier } = useVendorStore();
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={[styles.container, { paddingTop: insets.top > 0 ? insets.top : spacing.md }]}
+      contentContainerStyle={styles.content}
+    >
       {/* Top Shop Status Card */}
       <View style={styles.shopStatusCard}>
         <View style={{ flex: 1 }}>

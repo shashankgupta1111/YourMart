@@ -8,6 +8,7 @@ import {
   Switch,
   Alert,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDriverStore } from '../stores/driverStore';
 import { spacing, radii } from '@yourmart/ui-tokens';
 
@@ -46,6 +47,7 @@ const SAMPLE_JOBS: JobItem[] = [
 ];
 
 export function JobsFeedScreen({ navigation }: any) {
+  const insets = useSafeAreaInsets();
   const { isOnline, toggleOnline, isVerified } = useDriverStore();
   const [jobs, setJobs] = useState<JobItem[]>(SAMPLE_JOBS);
 
@@ -67,7 +69,10 @@ export function JobsFeedScreen({ navigation }: any) {
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={[styles.container, { paddingTop: insets.top > 0 ? insets.top : spacing.md }]}
+      contentContainerStyle={styles.content}
+    >
       {/* Online / Offline Availability Switch */}
       <View style={styles.availabilityCard}>
         <View style={{ flex: 1 }}>
