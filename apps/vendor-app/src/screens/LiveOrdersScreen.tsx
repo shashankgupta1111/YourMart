@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -6,9 +6,11 @@ import {
   ScrollView,
   TouchableOpacity,
   Alert,
+  RefreshControl,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { spacing, radii } from '@yourmart/ui-tokens';
+import { OrderCardSkeleton } from '../components/Shimmer';
 
 interface VendorOrder {
   id: string;
@@ -52,6 +54,14 @@ const INITIAL_ORDERS: VendorOrder[] = [
 export function LiveOrdersScreen() {
   const insets = useSafeAreaInsets();
   const [orders, setOrders] = useState<VendorOrder[]>(INITIAL_ORDERS);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    setTimeout(() => {
+      setRefreshing(false);
+    }, 1200);
+  }, []);
 
   function handleAccept(orderId: string) {
     setOrders((prev) =>
@@ -92,10 +102,19 @@ export function LiveOrdersScreen() {
     <ScrollView
       style={[styles.container, { paddingTop: insets.top > 0 ? insets.top : spacing.md }]}
       contentContainerStyle={styles.content}
+      refreshControl={
+        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#4338ca" colors={['#4338ca']} />
+      }
     >
       <Text style={styles.pageTitle}>Live Incoming Orders ({orders.length})</Text>
 
-      {orders.map((ord) => (
+      {refreshing ? (
+        <>
+          <OrderCardSkeleton />
+          <OrderCardSkeleton />
+        </>
+      ) : (
+        orders.map((ord) => (
         <View key={ord.id} style={styles.orderCard}>
           <View style={styles.cardHeader}>
             <View>
@@ -169,7 +188,7 @@ export function LiveOrdersScreen() {
             )}
           </View>
         </View>
-      ))}
+      )))}
     </ScrollView>
   );
 }

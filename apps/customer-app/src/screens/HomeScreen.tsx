@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
   View,
   Text,
@@ -6,10 +6,12 @@ import {
   ScrollView,
   TextInput,
   TouchableOpacity,
+  RefreshControl,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, spacing, radii } from '@yourmart/ui-tokens';
 import { Icon, IconName } from '../components/Icon';
+import { CategorySkeleton, ShopCardSkeleton } from '../components/Shimmer';
 
 interface CategoryItem {
   id: string;
@@ -62,11 +64,30 @@ const NEARBY_SHOPS = [
 export function HomeScreen({ navigation }: any) {
   const insets = useSafeAreaInsets();
   const [search, setSearch] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setIsLoading(false);
+    }, 3500);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    setTimeout(() => {
+      setRefreshing(false);
+    }, 1500);
+  }, []);
 
   return (
     <ScrollView
       style={[styles.container, { paddingTop: insets.top > 0 ? insets.top : spacing.md }]}
       contentContainerStyle={styles.content}
+      refreshControl={
+        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#059669" colors={['#059669']} />
+      }
     >
       {/* Header with Location Pin */}
       <View style={styles.header}>
@@ -106,14 +127,23 @@ export function HomeScreen({ navigation }: any) {
       {/* Categories Horizontal Carousel */}
       <Text style={styles.sectionTitle}>Shop by Category</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll}>
-        {CATEGORIES.map((cat) => (
-          <TouchableOpacity key={cat.id} style={styles.categoryPill}>
-            <View style={[styles.categoryIconWrap, { backgroundColor: cat.color + '15' }]}>
-              <Icon name={cat.iconName} size={22} color={cat.color} />
-            </View>
-            <Text style={styles.categoryText}>{cat.name}</Text>
-          </TouchableOpacity>
-        ))}
+        {isLoading || refreshing ? (
+          <>
+            <CategorySkeleton />
+            <CategorySkeleton />
+            <CategorySkeleton />
+            <CategorySkeleton />
+          </>
+        ) : (
+          CATEGORIES.map((cat) => (
+            <TouchableOpacity key={cat.id} style={styles.categoryPill}>
+              <View style={[styles.categoryIconWrap, { backgroundColor: cat.color + '15' }]}>
+                <Icon name={cat.iconName} size={22} color={cat.color} />
+              </View>
+              <Text style={styles.categoryText}>{cat.name}</Text>
+            </TouchableOpacity>
+          ))
+        )}
       </ScrollView>
 
       {/* Nearby Stores Feed */}
@@ -121,39 +151,47 @@ export function HomeScreen({ navigation }: any) {
         <Text style={styles.sectionTitle}>Nearby Shops (Within 5 km)</Text>
       </View>
 
-      {NEARBY_SHOPS.map((shop) => (
-        <TouchableOpacity
-          key={shop.id}
-          style={styles.shopCard}
-          onPress={() => navigation.navigate('ShopDetail', { shop })}
-        >
-          <View style={styles.shopCardTop}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.shopName}>{shop.name}</Text>
-              <Text style={styles.shopCategory}>{shop.category}</Text>
+      {isLoading || refreshing ? (
+        <>
+          <ShopCardSkeleton />
+          <ShopCardSkeleton />
+          <ShopCardSkeleton />
+        </>
+      ) : (
+        NEARBY_SHOPS.map((shop) => (
+          <TouchableOpacity
+            key={shop.id}
+            style={styles.shopCard}
+            onPress={() => navigation.navigate('ShopDetail', { shop })}
+          >
+            <View style={styles.shopCardTop}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.shopName}>{shop.name}</Text>
+                <Text style={styles.shopCategory}>{shop.category}</Text>
+              </View>
+              <View style={styles.ratingBadge}>
+                <Icon name="star" size={12} color="#f59e0b" />
+                <Text style={styles.ratingText}>{shop.rating}</Text>
+              </View>
             </View>
-            <View style={styles.ratingBadge}>
-              <Icon name="star" size={12} color="#f59e0b" />
-              <Text style={styles.ratingText}>{shop.rating}</Text>
-            </View>
-          </View>
 
-          <View style={styles.shopCardFooter}>
-            <View style={styles.metaItem}>
-              <Icon name="pin" size={12} color="#6b7280" />
-              <Text style={styles.metaBadge}>{shop.distanceKm} km</Text>
+            <View style={styles.shopCardFooter}>
+              <View style={styles.metaItem}>
+                <Icon name="pin" size={12} color="#6b7280" />
+                <Text style={styles.metaBadge}>{shop.distanceKm} km</Text>
+              </View>
+              <View style={styles.metaItem}>
+                <Icon name="zap" size={12} color="#059669" />
+                <Text style={styles.metaBadge}>{shop.deliveryTimeMinutes} mins</Text>
+              </View>
+              <Text style={styles.metaBadge}>Min ₹{shop.minOrderAmount}</Text>
+              <Text style={[styles.statusBadge, { color: shop.isOpen ? '#059669' : '#dc2626' }]}>
+                {shop.isOpen ? '● Open' : '● Closed'}
+              </Text>
             </View>
-            <View style={styles.metaItem}>
-              <Icon name="zap" size={12} color="#059669" />
-              <Text style={styles.metaBadge}>{shop.deliveryTimeMinutes} mins</Text>
-            </View>
-            <Text style={styles.metaBadge}>Min ₹{shop.minOrderAmount}</Text>
-            <Text style={[styles.statusBadge, { color: shop.isOpen ? '#059669' : '#dc2626' }]}>
-              {shop.isOpen ? '● Open' : '● Closed'}
-            </Text>
-          </View>
-        </TouchableOpacity>
-      ))}
+          </TouchableOpacity>
+        ))
+      )}
     </ScrollView>
   );
 }

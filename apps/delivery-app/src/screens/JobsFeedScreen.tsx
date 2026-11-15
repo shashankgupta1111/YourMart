@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -7,11 +7,13 @@ import {
   TouchableOpacity,
   Switch,
   Alert,
+  RefreshControl,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDriverStore } from '../stores/driverStore';
 import { spacing, radii } from '@yourmart/ui-tokens';
 import { Icon } from '../components/Icon';
+import { TripCardSkeleton } from '../components/Shimmer';
 
 interface JobItem {
   id: string;
@@ -51,6 +53,14 @@ export function JobsFeedScreen({ navigation }: any) {
   const insets = useSafeAreaInsets();
   const { isOnline, toggleOnline, isVerified } = useDriverStore();
   const [jobs, setJobs] = useState<JobItem[]>(SAMPLE_JOBS);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    setTimeout(() => {
+      setRefreshing(false);
+    }, 1200);
+  }, []);
 
   function handleAcceptJob(job: JobItem) {
     Alert.alert(
@@ -73,6 +83,9 @@ export function JobsFeedScreen({ navigation }: any) {
     <ScrollView
       style={[styles.container, { paddingTop: insets.top > 0 ? insets.top : spacing.md }]}
       contentContainerStyle={styles.content}
+      refreshControl={
+        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#0d9488" colors={['#0d9488']} />
+      }
     >
       {/* Online / Offline Availability Switch */}
       <View style={styles.availabilityCard}>
@@ -92,7 +105,12 @@ export function JobsFeedScreen({ navigation }: any) {
 
       <Text style={styles.sectionTitle}>Available Dispatches ({jobs.length})</Text>
 
-      {!isOnline ? (
+      {refreshing ? (
+        <>
+          <TripCardSkeleton />
+          <TripCardSkeleton />
+        </>
+      ) : !isOnline ? (
         <View style={styles.offlineNotice}>
           <Text style={styles.offlineTitle}>You are currently offline</Text>
           <Text style={styles.offlineSub}>Switch toggle above to receive nearby customer delivery dispatches.</Text>

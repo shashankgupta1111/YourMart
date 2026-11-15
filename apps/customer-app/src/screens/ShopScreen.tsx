@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -6,10 +6,12 @@ import {
   ScrollView,
   TouchableOpacity,
   Alert,
+  RefreshControl,
 } from 'react-native';
 import { useCartStore } from '../stores/cartStore';
 import { spacing, radii } from '@yourmart/ui-tokens';
 import { Icon } from '../components/Icon';
+import { ProductCardSkeleton } from '../components/Shimmer';
 
 const SAMPLE_PRODUCTS = [
   {
@@ -51,6 +53,14 @@ export function ShopScreen({ route, navigation }: any) {
   };
 
   const { items, addItem, updateQuantity, clearCart, totalItemCount, subtotal } = useCartStore();
+  const [refreshing, setRefreshing] = useState(false);
+
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    setTimeout(() => {
+      setRefreshing(false);
+    }, 1200);
+  }, []);
 
   function handleAddToCart(p: any) {
     const res = addItem(shop.id, shop.name, {
@@ -87,7 +97,12 @@ export function ShopScreen({ route, navigation }: any) {
 
   return (
     <View style={styles.container}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#059669" colors={['#059669']} />
+        }
+      >
         {/* Shop Info Card */}
         <View style={styles.shopHeader}>
           <Text style={styles.shopTitle}>{shop.name}</Text>
@@ -107,49 +122,58 @@ export function ShopScreen({ route, navigation }: any) {
         <Text style={styles.sectionHeader}>In-Store Catalogue</Text>
 
         {/* Product List */}
-        {SAMPLE_PRODUCTS.map((prod) => {
-          const inCart = items.find((i) => i.shopProductId === prod.shopProductId);
+        {refreshing ? (
+          <>
+            <ProductCardSkeleton />
+            <ProductCardSkeleton />
+            <ProductCardSkeleton />
+            <ProductCardSkeleton />
+          </>
+        ) : (
+          SAMPLE_PRODUCTS.map((prod) => {
+            const inCart = items.find((i) => i.shopProductId === prod.shopProductId);
 
-          return (
-            <View key={prod.shopProductId} style={styles.productCard}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.prodName}>{prod.productName}</Text>
-                <Text style={styles.prodUnit}>{prod.unit}</Text>
-                <Text style={styles.prodPrice}>₹{prod.price}</Text>
-              </View>
+            return (
+              <View key={prod.shopProductId} style={styles.productCard}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.prodName}>{prod.productName}</Text>
+                  <Text style={styles.prodUnit}>{prod.unit}</Text>
+                  <Text style={styles.prodPrice}>₹{prod.price}</Text>
+                </View>
 
-              <View style={styles.actionCol}>
-                {!inCart ? (
-                  <TouchableOpacity
-                    style={styles.addBtn}
-                    onPress={() => handleAddToCart(prod)}
-                  >
-                    <Text style={styles.addBtnText}>ADD +</Text>
-                  </TouchableOpacity>
-                ) : (
-                  <View style={styles.qtyStepper}>
+                <View style={styles.actionCol}>
+                  {!inCart ? (
                     <TouchableOpacity
-                      style={styles.stepBtn}
-                      onPress={() => updateQuantity(prod.shopProductId, -1)}
+                      style={styles.addBtn}
+                      onPress={() => handleAddToCart(prod)}
                     >
-                      <Text style={styles.stepBtnText}>−</Text>
+                      <Text style={styles.addBtnText}>ADD +</Text>
                     </TouchableOpacity>
-                    <Text style={styles.qtyText}>{inCart.quantity}</Text>
-                    <TouchableOpacity
-                      style={styles.stepBtn}
-                      onPress={() => updateQuantity(prod.shopProductId, 1)}
-                    >
-                      <Text style={styles.stepBtnText}>+</Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
-                <Text style={styles.stockNote}>
-                  {prod.stock <= 5 ? `Only ${prod.stock} left!` : 'In Stock'}
-                </Text>
+                  ) : (
+                    <View style={styles.qtyStepper}>
+                      <TouchableOpacity
+                        style={styles.stepBtn}
+                        onPress={() => updateQuantity(prod.shopProductId, -1)}
+                      >
+                        <Text style={styles.stepBtnText}>−</Text>
+                      </TouchableOpacity>
+                      <Text style={styles.qtyText}>{inCart.quantity}</Text>
+                      <TouchableOpacity
+                        style={styles.stepBtn}
+                        onPress={() => updateQuantity(prod.shopProductId, 1)}
+                      >
+                        <Text style={styles.stepBtnText}>+</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                  <Text style={styles.stockNote}>
+                    {prod.stock <= 5 ? `Only ${prod.stock} left!` : 'In Stock'}
+                  </Text>
+                </View>
               </View>
-            </View>
-          );
-        })}
+            );
+          })
+        )}
       </ScrollView>
 
       {/* Floating Bottom Cart Bar */}
