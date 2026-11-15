@@ -6,6 +6,7 @@ import {
   ScrollView,
   TouchableOpacity,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { spacing, radii } from '@yourmart/ui-tokens';
 
 const PAST_ORDERS = [
@@ -39,8 +40,13 @@ const PAST_ORDERS = [
 ];
 
 export function OrdersHistoryScreen({ navigation }: any) {
+  const insets = useSafeAreaInsets();
+
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={[styles.container, { paddingTop: insets.top > 0 ? insets.top : spacing.md }]}
+      contentContainerStyle={styles.content}
+    >
       <Text style={styles.pageTitle}>Your Orders</Text>
 
       {PAST_ORDERS.map((ord) => (
@@ -54,11 +60,11 @@ export function OrdersHistoryScreen({ navigation }: any) {
               <Text style={styles.shopName}>{ord.shopName}</Text>
               <Text style={styles.orderMeta}>{ord.orderNumber} &bull; {ord.date}</Text>
             </View>
-            <span
+            <View
               style={styles.statusBadge}
             >
               <Text style={styles.statusText}>{ord.status}</Text>
-            </span>
+            </View>
           </View>
 
           <View style={styles.cardFooter}>

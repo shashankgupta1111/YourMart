@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   Alert,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { spacing, radii } from '@yourmart/ui-tokens';
 
 interface VendorOrder {
@@ -49,6 +50,7 @@ const INITIAL_ORDERS: VendorOrder[] = [
 ];
 
 export function LiveOrdersScreen() {
+  const insets = useSafeAreaInsets();
   const [orders, setOrders] = useState<VendorOrder[]>(INITIAL_ORDERS);
 
   function handleAccept(orderId: string) {
@@ -87,7 +89,10 @@ export function LiveOrdersScreen() {
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={[styles.container, { paddingTop: insets.top > 0 ? insets.top : spacing.md }]}
+      contentContainerStyle={styles.content}
+    >
       <Text style={styles.pageTitle}>Live Incoming Orders ({orders.length})</Text>
 
       {orders.map((ord) => (
@@ -97,11 +102,11 @@ export function LiveOrdersScreen() {
               <Text style={styles.orderNumber}>{ord.orderNumber}</Text>
               <Text style={styles.customerName}>{ord.customerName} &bull; {ord.createdAt}</Text>
             </View>
-            <span
+            <View
               style={styles.statusBadge}
             >
               <Text style={styles.statusText}>{ord.status}</Text>
-            </span>
+            </View>
           </View>
 
           {/* Items List */}
