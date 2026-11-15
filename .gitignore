@@ -24,9 +24,12 @@ pnpm-debug.log*
 
 # Mobile OS
 ios/Pods
+**/Pods
 ios/build
+**/build
 android/app/build
 android/.gradle
+**/.gradle
 *.ipa
 *.apk
 *.aab
