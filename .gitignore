@@ -47,3 +47,8 @@ coverage
 *.njsproj
 *.sln
 *.sw?
+
+# Release artifacts
+releases/
+*.aab
+
