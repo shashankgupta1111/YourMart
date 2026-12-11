@@ -7,6 +7,7 @@ import {
   View,
 } from 'react-native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatCurrency } from '@yourmart/shared-utils';
 import { EmptyState, ErrorState, Icon, LoadingState } from '../../../components';
 import { colors, radii, spacing, theme, typography } from '../../../theme';
@@ -24,6 +25,7 @@ export interface CartScreenProps {
 }
 
 export function CartScreen({ navigation }: CartScreenProps) {
+  const insets = useSafeAreaInsets();
   const [actionError, setActionError] = useState<string | null>(null);
   const cartQuery = useCartQuery();
   const updateCartItem = useUpdateCartItemMutation();
@@ -209,7 +211,12 @@ export function CartScreen({ navigation }: CartScreenProps) {
         </View>
       </ScrollView>
 
-      <View style={styles.footer}>
+      <View
+        style={[
+          styles.footer,
+          { paddingBottom: Math.max(insets.bottom, spacing.md) },
+        ]}
+      >
         <TouchableOpacity
           style={[styles.checkoutBtn, !canCheckout && styles.checkoutBtnDisabled]}
           disabled={!canCheckout}

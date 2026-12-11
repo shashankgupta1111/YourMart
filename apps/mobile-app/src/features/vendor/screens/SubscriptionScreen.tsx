@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import {
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -193,11 +195,16 @@ export function SubscriptionScreen() {
   const isActive = current?.status === SubscriptionStatus.ACTIVE;
 
   return (
-    <ScrollView
-      style={[styles.container, { paddingTop: insets.top > 0 ? insets.top : spacing.sm }]}
-      contentContainerStyle={styles.content}
-      testID="vendor-subscription-screen"
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
+      <ScrollView
+        style={[styles.container, { paddingTop: insets.top > 0 ? insets.top : spacing.sm }]}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        testID="vendor-subscription-screen"
+      >
       <Text style={styles.pageTitle}>Subscription &amp; Billing</Text>
 
       {feedbackError ? (
@@ -409,7 +416,8 @@ export function SubscriptionScreen() {
           ))
         )}
       </View>
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 

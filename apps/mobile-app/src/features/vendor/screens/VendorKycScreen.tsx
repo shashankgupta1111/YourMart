@@ -15,6 +15,7 @@ import { Icon } from '../../../components/Icon';
 import { LoadingState } from '../../../components/LoadingState';
 import { colors, radii, spacing, typography } from '../../../theme';
 import { useSessionRegistryStore } from '../../../stores/sessionRegistryStore';
+import { mobileAuthService } from '../../../services/authService';
 import { VendorDocumentType, VendorProfile } from '../api/vendorApi';
 import {
   getApiErrorMessage,
@@ -40,7 +41,6 @@ export interface VendorKycScreenProps {
 export function VendorKycScreen({ existingProfile, onSubmitted }: VendorKycScreenProps) {
   const insets = useSafeAreaInsets();
   const openAccountSelector = useSessionRegistryStore((s) => s.openAccountSelector);
-  const logout = useSessionRegistryStore((s) => s.logout);
 
   const [businessName, setBusinessName] = useState(existingProfile?.businessName ?? '');
   const [ownerName, setOwnerName] = useState(existingProfile?.ownerName ?? '');
@@ -131,6 +131,7 @@ export function VendorKycScreen({ existingProfile, onSubmitted }: VendorKycScree
       <ScrollView
         style={[styles.container, { paddingTop: insets.top > 0 ? insets.top : spacing.md }]}
         contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
         testID="vendor-kyc-screen"
       >
         <View style={styles.headerRow}>
@@ -315,7 +316,7 @@ export function VendorKycScreen({ existingProfile, onSubmitted }: VendorKycScree
           <TouchableOpacity
             style={styles.footerLogoutBtn}
             onPress={() => {
-              void logout(UserRole.VENDOR);
+              void mobileAuthService.logoutAccount(UserRole.VENDOR);
             }}
             testID="kyc-logout-button"
           >

@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import {
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -7,6 +9,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { PaymentMethod } from '@yourmart/shared-types';
 import { formatCurrency } from '@yourmart/shared-utils';
@@ -38,6 +41,7 @@ export interface CheckoutScreenProps {
 }
 
 export function CheckoutScreen({ navigation }: CheckoutScreenProps) {
+  const insets = useSafeAreaInsets();
   const [couponInput, setCouponInput] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState<string | undefined>(undefined);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(
@@ -238,8 +242,15 @@ export function CheckoutScreen({ navigation }: CheckoutScreenProps) {
     verifyRazorpayPayment.isPending;
 
   return (
-    <View style={styles.screen}>
-      <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <KeyboardAvoidingView
+      style={styles.screen}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
         {/* Pending Razorpay Payment Verification / Retry Flow */}
         {pendingOrderId ? (
           <View style={styles.card} testID="checkout-razorpay-panel">
@@ -275,18 +286,6 @@ export function CheckoutScreen({ navigation }: CheckoutScreenProps) {
                   onChangeText={setPaymentIdInput}
                   testID="razorpay-payment-id-input"
                 />
-                <TouchableOpacity
-                  style={styles.primaryBtn}
-                  onPress={() => void launchNativeRazorpay(razorpaySession)}
-                  disabled={isNativeCheckoutOpen || verifyRazorpayPayment.isPending}
-                  testID="razorpay-native-pay-button"
-                >
-                  <Text style={styles.primaryBtnText}>
-                    {isNativeCheckoutOpen
-                      ? 'Opening Razorpay...'
-                      : 'Pay with Razorpay'}
-                  </Text>
-                </TouchableOpacity>
 
                 <TextInput
                   style={styles.input}
@@ -542,7 +541,12 @@ export function CheckoutScreen({ navigation }: CheckoutScreenProps) {
       </ScrollView>
 
       {!pendingOrderId ? (
-        <View style={styles.footer}>
+        <View
+          style={[
+            styles.footer,
+            { paddingBottom: Math.max(insets.bottom, spacing.md) },
+          ]}
+        >
           <TouchableOpacity
             style={[
               styles.primaryBtn,
@@ -562,7 +566,7 @@ export function CheckoutScreen({ navigation }: CheckoutScreenProps) {
           </TouchableOpacity>
         </View>
       ) : null}
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

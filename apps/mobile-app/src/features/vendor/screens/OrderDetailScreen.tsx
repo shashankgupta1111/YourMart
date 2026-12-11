@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import {
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -7,9 +9,10 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { RouteProp, useRoute } from '@react-navigation/native';
+import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { OrderStatus } from '@yourmart/shared-types';
 import { formatCurrency } from '@yourmart/shared-utils';
+import { EmptyState } from '../../../components/EmptyState';
 import { ErrorState } from '../../../components/ErrorState';
 import { LoadingState } from '../../../components/LoadingState';
 import { VendorStackParamList } from '../../../navigation/types';
@@ -25,8 +28,9 @@ import {
 } from '../hooks/useVendorQueries';
 
 export function OrderDetailScreen() {
+  const navigation = useNavigation();
   const route = useRoute<RouteProp<VendorStackParamList, 'VendorOrderDetail'>>();
-  const orderId = route.params.orderId;
+  const orderId = route.params?.orderId ?? '';
 
   const [showRejectForm, setShowRejectForm] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
@@ -43,6 +47,18 @@ export function OrderDetailScreen() {
     rejectMutation.isPending ||
     preparingMutation.isPending ||
     readyMutation.isPending;
+
+  if (!orderId) {
+    return (
+      <EmptyState
+        icon="package"
+        title="Order not specified"
+        description="Select an order from Live Orders to inspect its details."
+        actionLabel="Go Back"
+        onAction={() => navigation.goBack()}
+      />
+    );
+  }
 
   if (orderQuery.isLoading) {
     return <LoadingState message="Loading order details..." />;
@@ -74,11 +90,16 @@ export function OrderDetailScreen() {
   }
 
   return (
-    <ScrollView
+    <KeyboardAvoidingView
       style={styles.container}
-      contentContainerStyle={styles.content}
-      testID="vendor-order-detail-screen"
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        testID="vendor-order-detail-screen"
+      >
       <View style={styles.card}>
         <View style={styles.rowBetween}>
           <Text style={styles.orderNumber}>{order.orderNumber}</Text>
@@ -241,7 +262,8 @@ export function OrderDetailScreen() {
           <Text style={styles.whiteBtnText}>Mark Ready for Pickup</Text>
         </TouchableOpacity>
       ) : null}
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 

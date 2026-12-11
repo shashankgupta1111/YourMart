@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -14,6 +16,7 @@ import { ErrorState } from '../../../components/ErrorState';
 import { Icon } from '../../../components/Icon';
 import { LoadingState } from '../../../components/LoadingState';
 import { useSessionRegistryStore } from '../../../stores/sessionRegistryStore';
+import { mobileAuthService } from '../../../services/authService';
 import { useVendorWorkspaceStore } from '../../../stores/vendor/vendorWorkspaceStore';
 import { colors, radii, spacing } from '../../../theme';
 import { ShopOperatingHour, toNumber } from '../api/vendorApi';
@@ -48,7 +51,6 @@ export function ShopSettingsScreen() {
   const insets = useSafeAreaInsets();
 
   const openAccountSelector = useSessionRegistryStore((s) => s.openAccountSelector);
-  const logout = useSessionRegistryStore((s) => s.logout);
   const activeShopId = useVendorWorkspaceStore((s) => s.activeShopId);
 
   const profileQuery = useVendorProfileQuery();
@@ -161,11 +163,16 @@ export function ShopSettingsScreen() {
   }
 
   return (
-    <ScrollView
-      style={[styles.container, { paddingTop: insets.top > 0 ? insets.top : spacing.sm }]}
-      contentContainerStyle={styles.content}
-      testID="vendor-settings-screen"
+    <KeyboardAvoidingView
+      style={styles.flex}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
+      <ScrollView
+        style={[styles.container, { paddingTop: insets.top > 0 ? insets.top : spacing.sm }]}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        testID="vendor-settings-screen"
+      >
       {/* Merchant Verification Summary */}
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>Merchant Identity</Text>
@@ -348,7 +355,7 @@ export function ShopSettingsScreen() {
         <TouchableOpacity
           style={styles.logoutBtn}
           onPress={() => {
-            void logout(UserRole.VENDOR);
+            void mobileAuthService.logoutAccount(UserRole.VENDOR);
           }}
           testID="settings-vendor-logout-btn"
         >
@@ -356,7 +363,8 @@ export function ShopSettingsScreen() {
           <Text style={styles.logoutText}>Sign Out Vendor Account Only</Text>
         </TouchableOpacity>
       </View>
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
