@@ -2,27 +2,27 @@ import { Injectable, LoggerService } from '@nestjs/common';
 
 @Injectable()
 export class AppLogger implements LoggerService {
-  log(message: any, ...optionalParams: any[]) {
+  log(message: unknown, ...optionalParams: unknown[]) {
     this.print('INFO', message, optionalParams);
   }
 
-  error(message: any, ...optionalParams: any[]) {
+  error(message: unknown, ...optionalParams: unknown[]) {
     this.print('ERROR', message, optionalParams);
   }
 
-  warn(message: any, ...optionalParams: any[]) {
+  warn(message: unknown, ...optionalParams: unknown[]) {
     this.print('WARN', message, optionalParams);
   }
 
-  debug?(message: any, ...optionalParams: any[]) {
+  debug?(message: unknown, ...optionalParams: unknown[]) {
     this.print('DEBUG', message, optionalParams);
   }
 
-  verbose?(message: any, ...optionalParams: any[]) {
+  verbose?(message: unknown, ...optionalParams: unknown[]) {
     this.print('VERBOSE', message, optionalParams);
   }
 
-  private print(level: string, message: any, params: any[]) {
+  private print(level: string, message: unknown, params: unknown[]) {
     const timestamp = new Date().toISOString();
     const payload = {
       timestamp,

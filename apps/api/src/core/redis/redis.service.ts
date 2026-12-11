@@ -21,14 +21,22 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       this.client.on('error', (err) => {
         this.logger.warn(`Redis connection error: ${err.message}`);
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       this.logger.error('Failed to initialize Redis client', err);
     }
   }
 
   async onModuleDestroy() {
     if (this.client) {
-      await this.client.quit();
+      try {
+        if (this.client.status === 'ready') {
+          await this.client.quit();
+        } else {
+          this.client.disconnect();
+        }
+      } catch {
+        this.client.disconnect();
+      }
       this.logger.log('Disconnected from Redis');
     }
   }
