@@ -6,9 +6,9 @@ import { colors } from '../theme';
 import { CustomerTabParamList } from './types';
 import { CustomerFeatureStackParamList } from '../features/customer/types';
 import {
-  CustomerNotificationsPlaceholderScreen,
   CustomerStackPlaceholderScreen,
 } from '../features/customer/screens/CustomerPlaceholders';
+import { NotificationsScreen } from '../features/notifications/NotificationsScreen';
 import { HomeScreen } from '../features/customer/screens/HomeScreen';
 import { ShopScreen } from '../features/customer/screens/ShopScreen';
 import { ProductDetailScreen } from '../features/customer/screens/ProductDetailScreen';
@@ -56,7 +56,7 @@ function CustomerTabs() {
       />
       <Tab.Screen
         name="CustomerNotificationsTab"
-        component={CustomerNotificationsPlaceholderScreen}
+        component={NotificationsScreen}
         options={{
           tabBarLabel: 'Alerts',
           tabBarIcon: ({ color }) => <Icon name="bell" size={20} color={color} />,

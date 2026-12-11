@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -19,6 +19,7 @@ import {
 } from '../hooks/useCustomerQueries';
 import { extractCustomerErrorMessage } from '../api/customerApi';
 import { CustomerFeatureStackParamList } from '../types';
+import { realtimeClient } from '../../../services/realtime';
 
 export interface OrderTrackingScreenProps {
   route: RouteProp<CustomerFeatureStackParamList, 'OrderTracking'>;
@@ -83,6 +84,16 @@ export function OrderTrackingScreen({ route, navigation }: OrderTrackingScreenPr
 
   const orderQuery = useOrderDetailQuery(orderId);
   const cancelOrder = useCancelOrderMutation();
+
+  useEffect(() => {
+    if (!orderId) {
+      return;
+    }
+    realtimeClient.subscribeOrder(orderId);
+    return () => {
+      realtimeClient.unsubscribeOrder(orderId);
+    };
+  }, [orderId]);
 
   if (orderQuery.isLoading) {
     return <LoadingState message="Loading live order status..." />;

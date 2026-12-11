@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { createNativeStackNavigator, NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { useNavigation } from '@react-navigation/native';
 import { VerificationStatus } from '@yourmart/shared-types';
 import { ErrorState } from '../components/ErrorState';
 import { Icon } from '../components/Icon';
@@ -20,14 +21,29 @@ import { OrderDetailScreen } from '../features/vendor/screens/OrderDetailScreen'
 import { ShopSettingsScreen } from '../features/vendor/screens/ShopSettingsScreen';
 import { SubscriptionScreen } from '../features/vendor/screens/SubscriptionScreen';
 import { VendorKycScreen } from '../features/vendor/screens/VendorKycScreen';
+import {
+  NotificationBellBadge,
+  NotificationsScreen,
+} from '../features/notifications/NotificationsScreen';
 
 const Stack = createNativeStackNavigator<VendorStackParamList>();
 const Tab = createBottomTabNavigator<VendorTabParamList>();
+
+function VendorHeaderBell() {
+  const navigation = useNavigation<NativeStackNavigationProp<VendorStackParamList>>();
+  return (
+    <NotificationBellBadge
+      testID="vendor-header-notifications"
+      onPress={() => navigation.navigate('VendorNotifications')}
+    />
+  );
+}
 
 function VendorTabs() {
   return (
     <Tab.Navigator
       screenOptions={{
+        headerRight: () => <VendorHeaderBell />,
         tabBarActiveTintColor: colors.brand[600],
         tabBarInactiveTintColor: colors.neutral[500],
         tabBarStyle: {
@@ -177,6 +193,11 @@ export function VendorNavigator() {
         name="VendorKyc"
         component={VendorKycRouteScreen}
         options={{ title: 'Vendor Verification' }}
+      />
+      <Stack.Screen
+        name="VendorNotifications"
+        component={NotificationsScreen}
+        options={{ title: 'Notifications' }}
       />
     </Stack.Navigator>
   );

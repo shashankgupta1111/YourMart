@@ -13,6 +13,13 @@ import { formatCurrency } from '@yourmart/shared-utils';
 import { EmptyState, ErrorState, Icon, LoadingState } from '../../../components';
 import { colors, radii, spacing, theme, typography } from '../../../theme';
 import { useCustomerAddressStore } from '../../../stores/customer/addressStore';
+import { useSessionRegistryStore } from '../../../stores/sessionRegistryStore';
+import { UserRole } from '@yourmart/shared-types';
+import {
+  isRazorpayBridgeAvailable,
+  isRazorpayCheckoutError,
+  openRazorpayCheckout,
+} from '../../../services/razorpay';
 import {
   useCheckoutPreviewQuery,
   useCreateOrderMutation,
@@ -45,6 +52,11 @@ export function CheckoutScreen({ navigation }: CheckoutScreenProps) {
     useState<RazorpayOrderResponse | null>(null);
   const [paymentIdInput, setPaymentIdInput] = useState('');
   const [signatureInput, setSignatureInput] = useState('');
+  const [isNativeCheckoutOpen, setIsNativeCheckoutOpen] = useState(false);
+
+  const customerSession = useSessionRegistryStore(
+    (state) => state.sessions[UserRole.CUSTOMER],
+  );
 
   const addressesQuery = useCustomerAddressesQuery();
   const addresses = useCustomerAddressStore((state) => state.addresses);
@@ -64,6 +76,51 @@ export function CheckoutScreen({ navigation }: CheckoutScreenProps) {
   const handleApplyCoupon = () => {
     const trimmed = couponInput.trim().toUpperCase();
     setAppliedCoupon(trimmed.length > 0 ? trimmed : undefined);
+  };
+
+  const launchNativeRazorpay = async (rzp: RazorpayOrderResponse) => {
+    if (!isRazorpayBridgeAvailable()) {
+      return;
+    }
+
+    setIsNativeCheckoutOpen(true);
+    setCheckoutError(null);
+    try {
+      const result = await openRazorpayCheckout({
+        key: rzp.keyId,
+        amount: rzp.amountPaise,
+        currency: rzp.currency || 'INR',
+        order_id: rzp.razorpayOrderId,
+        name: 'YourMart',
+        description: `Order ${rzp.orderNumber}`,
+        prefill: {
+          name: customerSession?.user.name ?? undefined,
+          contact: customerSession?.user.phone ?? undefined,
+          email: customerSession?.user.email ?? undefined,
+        },
+        theme: { color: colors.brand[600] },
+      });
+
+      await verifyRazorpayPayment.mutateAsync({
+        orderId: rzp.orderId,
+        razorpayOrderId: result.razorpay_order_id,
+        razorpayPaymentId: result.razorpay_payment_id,
+        razorpaySignature: result.razorpay_signature,
+      });
+      navigation.replace('OrderTracking', { orderId: rzp.orderId });
+    } catch (error) {
+      if (isRazorpayCheckoutError(error) && error.code === 'NATIVE_BRIDGE_UNAVAILABLE') {
+        return;
+      }
+      setCheckoutError(
+        extractCustomerErrorMessage(
+          error,
+          'Razorpay payment was not completed. Please retry.',
+        ),
+      );
+    } finally {
+      setIsNativeCheckoutOpen(false);
+    }
   };
 
   const handlePlaceOrder = async () => {
@@ -89,6 +146,7 @@ export function CheckoutScreen({ navigation }: CheckoutScreenProps) {
       setPendingOrderId(order.id);
       const rzp = await createRazorpayOrder.mutateAsync({ orderId: order.id });
       setRazorpaySession(rzp);
+      await launchNativeRazorpay(rzp);
     } catch (error) {
       setCheckoutError(
         extractCustomerErrorMessage(
@@ -105,6 +163,7 @@ export function CheckoutScreen({ navigation }: CheckoutScreenProps) {
     try {
       const rzp = await createRazorpayOrder.mutateAsync({ orderId: pendingOrderId });
       setRazorpaySession(rzp);
+      await launchNativeRazorpay(rzp);
     } catch (error) {
       setCheckoutError(
         extractCustomerErrorMessage(
@@ -195,6 +254,19 @@ export function CheckoutScreen({ navigation }: CheckoutScreenProps) {
                   Razorpay Order ID: {razorpaySession.razorpayOrderId}
                 </Text>
 
+                <TouchableOpacity
+                  style={styles.primaryBtn}
+                  onPress={() => void launchNativeRazorpay(razorpaySession)}
+                  disabled={isNativeCheckoutOpen || verifyRazorpayPayment.isPending}
+                  testID="razorpay-native-pay-button"
+                >
+                  <Text style={styles.primaryBtnText}>
+                    {isNativeCheckoutOpen
+                      ? 'Opening Razorpay...'
+                      : 'Pay with Razorpay'}
+                  </Text>
+                </TouchableOpacity>
+
                 <TextInput
                   style={styles.input}
                   placeholder="Razorpay Payment ID (e.g. pay_...)"
@@ -203,6 +275,19 @@ export function CheckoutScreen({ navigation }: CheckoutScreenProps) {
                   onChangeText={setPaymentIdInput}
                   testID="razorpay-payment-id-input"
                 />
+                <TouchableOpacity
+                  style={styles.primaryBtn}
+                  onPress={() => void launchNativeRazorpay(razorpaySession)}
+                  disabled={isNativeCheckoutOpen || verifyRazorpayPayment.isPending}
+                  testID="razorpay-native-pay-button"
+                >
+                  <Text style={styles.primaryBtnText}>
+                    {isNativeCheckoutOpen
+                      ? 'Opening Razorpay...'
+                      : 'Pay with Razorpay'}
+                  </Text>
+                </TouchableOpacity>
+
                 <TextInput
                   style={styles.input}
                   placeholder="Razorpay Signature"
