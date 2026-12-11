@@ -1,25 +1,56 @@
 import { Injectable, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
 import Redis from 'ioredis';
 
+function formatRedisError(err: unknown): string {
+  if (err instanceof AggregateError && err.errors.length > 0) {
+    return err.errors
+      .map((inner) => {
+        if (inner && typeof inner === 'object' && 'code' in inner) {
+          return String((inner as { code?: unknown }).code);
+        }
+        return inner instanceof Error ? inner.message : String(inner);
+      })
+      .filter(Boolean)
+      .join(', ');
+  }
+  if (err instanceof Error) {
+    const code = (err as Error & { code?: string }).code;
+    return err.message || code || err.name;
+  }
+  return String(err);
+}
+
 @Injectable()
 export class RedisService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(RedisService.name);
   private client: Redis | null = null;
+  private hasLoggedUnavailable = false;
 
   onModuleInit() {
     const redisUrl = process.env.REDIS_URL || 'redis://localhost:6379';
     try {
       this.client = new Redis(redisUrl, {
         maxRetriesPerRequest: 3,
-        retryStrategy: (times) => Math.min(times * 100, 3000),
+        retryStrategy: (times) => {
+          if (process.env.NODE_ENV !== 'production' && times > 3) {
+            return 60_000; // Check once per minute in local dev when Redis is offline
+          }
+          return Math.min(times * 500, 15_000);
+        },
       });
 
-      this.client.on('connect', () => {
+      this.client.on('ready', () => {
+        this.hasLoggedUnavailable = false;
         this.logger.log('Connected to Redis');
       });
 
-      this.client.on('error', (err) => {
-        this.logger.warn(`Redis connection error: ${err.message}`);
+      this.client.on('error', (err: unknown) => {
+        if (!this.hasLoggedUnavailable) {
+          this.hasLoggedUnavailable = true;
+          this.logger.warn(
+            `Redis unavailable (${formatRedisError(err)}); using in-memory fallback until Redis is reachable.`,
+          );
+        }
       });
     } catch (err: unknown) {
       this.logger.error('Failed to initialize Redis client', err);

@@ -104,6 +104,7 @@ export class RealtimeService implements OnModuleInit, OnModuleDestroy {
   private readonly clients = new Map<string, RealtimeClient>();
   private readonly rooms = new Map<string, Set<string>>();
   private subscriber: Redis | null = null;
+  private hasLoggedPubSubError = false;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -114,7 +115,18 @@ export class RealtimeService implements OnModuleInit, OnModuleDestroy {
     if (process.env.NODE_ENV === 'test') {
       return;
     }
-    await this.initPubSubSubscriber();
+    const baseClient = this.redisService?.getClient() ?? null;
+    if (!baseClient) {
+      return;
+    }
+    if (baseClient.status === 'ready') {
+      await this.initPubSubSubscriber();
+    } else {
+      // Wait until the primary Redis client connects before creating a Pub/Sub duplicate
+      baseClient.once('ready', () => {
+        void this.initPubSubSubscriber();
+      });
+    }
   }
 
   async onModuleDestroy(): Promise<void> {
@@ -141,8 +153,15 @@ export class RealtimeService implements OnModuleInit, OnModuleDestroy {
     }
     try {
       this.subscriber = baseClient.duplicate();
+      this.subscriber.on('ready', () => {
+        this.hasLoggedPubSubError = false;
+      });
       this.subscriber.on('error', (err: Error) => {
-        this.logger.warn(`Realtime Redis Pub/Sub error: ${err.message}`);
+        if (!this.hasLoggedPubSubError) {
+          this.hasLoggedPubSubError = true;
+          const detail = err.message || (err as Error & { code?: string }).code || err.name;
+          this.logger.warn(`Realtime Redis Pub/Sub unavailable (${detail}); using local delivery until reconnected.`);
+        }
       });
       this.subscriber.on('message', (channel: string, rawMessage: string) => {
         if (channel !== REALTIME_CHANNEL) {
