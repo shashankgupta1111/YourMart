@@ -95,4 +95,7 @@ async function bootstrap() {
   console.log(`YourMart API running at http://localhost:${port}/api/v1`);
   console.log(`Swagger Docs available at http://localhost:${port}/api/docs`);
 }
-bootstrap();
+bootstrap().catch((err: unknown) => {
+  console.error('Failed to bootstrap YourMart API:', err);
+  process.exit(1);
+});

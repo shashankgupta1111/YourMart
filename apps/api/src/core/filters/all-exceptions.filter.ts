@@ -7,7 +7,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
-import { ApiErrorEnvelope } from '@yourmart/shared-types';
+import { ApiErrorDetail, ApiErrorEnvelope } from '@yourmart/shared-types';
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -21,7 +21,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let code = 'INTERNAL_SERVER_ERROR';
     let message = 'An unexpected error occurred. Please try again later.';
-    let details: any = undefined;
+    let details: ApiErrorDetail[] | undefined = undefined;
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
@@ -30,11 +30,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
       if (typeof res === 'string') {
         message = res;
       } else if (typeof res === 'object' && res !== null) {
-        const resObj = res as Record<string, any>;
-        message = resObj['message'] || exception.message;
-        code = resObj['error'] || this.statusToCode(status);
-        if (Array.isArray(resObj['message'])) {
-          details = resObj['message'].map((msg: string) => ({ issue: msg }));
+        const resObj = res as Record<string, unknown>;
+        const rawMessage = resObj['message'];
+        const rawError = resObj['error'];
+        message = typeof rawMessage === 'string' ? rawMessage : exception.message;
+        code = typeof rawError === 'string' ? rawError : this.statusToCode(status);
+        if (Array.isArray(rawMessage)) {
+          details = rawMessage.map((msg) => ({ issue: String(msg) }));
           message = 'Validation failed';
           code = 'VALIDATION_ERROR';
         }

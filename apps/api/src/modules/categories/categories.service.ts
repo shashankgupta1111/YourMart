@@ -3,6 +3,7 @@ import {
   NotFoundException,
   ConflictException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../core/database/prisma.service';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { CreateAttributeDto } from './dto/create-attribute.dto';
@@ -94,7 +95,7 @@ export class CategoriesService {
         label: dto.label,
         type: dto.type,
         isRequired: dto.isRequired ?? false,
-        options: dto.options ? (dto.options as any) : undefined,
+        options: dto.options ? (dto.options as Prisma.InputJsonValue) : undefined,
       },
     });
   }
