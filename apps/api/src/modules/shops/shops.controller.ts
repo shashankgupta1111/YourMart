@@ -7,6 +7,7 @@ import {
   Body,
   UseGuards,
   UnauthorizedException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { ShopsService } from './shops.service';
@@ -15,11 +16,16 @@ import { UpdateShopDto } from './dto/update-shop.dto';
 import { UpdateHoursDto } from './dto/update-hours.dto';
 import { UpdateDeliverySettingsDto } from './dto/update-delivery-settings.dto';
 import { CurrentUser, AuthenticatedUser } from '../auth/decorators/current-user.decorator';
+import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { ResourceOwnershipGuard } from '../auth/guards/resource-ownership.guard';
+import { UserRole } from '@yourmart/shared-types';
 
 @ApiTags('Vendor Self-Service — Shops')
 @Controller('vendor/shops')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, ResourceOwnershipGuard)
+@Roles(UserRole.VENDOR)
 @ApiBearerAuth()
 export class ShopsController {
   constructor(private readonly shopsService: ShopsService) {}
@@ -50,8 +56,20 @@ export class ShopsController {
   @Get(':id')
   @ApiOperation({ summary: 'Get full shop details including hours and delivery settings' })
   @ApiResponse({ status: 200, description: 'Shop details' })
-  async getShopById(@Param('id') id: string) {
-    return await this.shopsService.getShopById(id);
+  @ApiResponse({ status: 403, description: 'You do not own this shop' })
+  @ApiResponse({ status: 404, description: 'Shop not found' })
+  async getShopById(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    if (!user.vendorId) {
+      throw new UnauthorizedException('No vendor account linked to this user');
+    }
+    const shop = await this.shopsService.getShopById(id);
+    if (shop.vendorId !== user.vendorId) {
+      throw new ForbiddenException('You do not own this shop');
+    }
+    return shop;
   }
 
   @Put(':id')

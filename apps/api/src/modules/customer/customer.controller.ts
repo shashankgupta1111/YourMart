@@ -16,6 +16,7 @@ import { CreateAddressDto, UpdateAddressDto } from './dto/create-address.dto';
 import { Public } from '../auth/decorators/public.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ResourceOwnershipGuard } from '../auth/guards/resource-ownership.guard';
 
 @ApiTags('Customer Discovery & Locations')
 @Controller('customer')
@@ -44,6 +45,7 @@ export class CustomerController {
   }
 
   @Get('addresses')
+  @UseGuards(ResourceOwnershipGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'List all saved delivery addresses for the authenticated customer' })
   @ApiResponse({ status: 200, description: 'List of customer addresses' })
@@ -52,6 +54,7 @@ export class CustomerController {
   }
 
   @Post('addresses')
+  @UseGuards(ResourceOwnershipGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Add a new delivery address with pin-drop coordinates' })
   @ApiResponse({ status: 201, description: 'Address created' })
@@ -63,9 +66,12 @@ export class CustomerController {
   }
 
   @Put('addresses/:id')
+  @UseGuards(ResourceOwnershipGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Update an existing delivery address' })
   @ApiResponse({ status: 200, description: 'Address updated' })
+  @ApiResponse({ status: 403, description: 'You do not own this address' })
+  @ApiResponse({ status: 404, description: 'Address not found' })
   async updateAddress(
     @Param('id') addressId: string,
     @CurrentUser('sub') userId: string,
@@ -75,9 +81,12 @@ export class CustomerController {
   }
 
   @Delete('addresses/:id')
+  @UseGuards(ResourceOwnershipGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Delete a saved delivery address' })
   @ApiResponse({ status: 200, description: 'Address deleted' })
+  @ApiResponse({ status: 403, description: 'You do not own this address' })
+  @ApiResponse({ status: 404, description: 'Address not found' })
   async deleteAddress(
     @Param('id') addressId: string,
     @CurrentUser('sub') userId: string,

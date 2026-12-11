@@ -6,22 +6,45 @@ import {
   Body,
   Query,
   UseGuards,
+  ForbiddenException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { OrdersService } from './orders.service';
-import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { PrismaService } from '../../core/database/prisma.service';
+import { CurrentUser, AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
+import { ResourceOwnershipGuard } from '../auth/guards/resource-ownership.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { OrderStatus, UserRole } from '@yourmart/shared-types';
 
 @ApiTags('Vendor Orders')
 @Controller('vendor/orders')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, ResourceOwnershipGuard)
 @Roles(UserRole.VENDOR)
 @ApiBearerAuth()
 export class VendorOrdersController {
-  constructor(private readonly ordersService: OrdersService) {}
+  constructor(
+    private readonly ordersService: OrdersService,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  private async resolveVendorId(user: AuthenticatedUser): Promise<string> {
+    if (user.vendorId) {
+      return user.vendorId;
+    }
+
+    const vendor = await this.prisma.vendor.findUnique({
+      where: { userId: user.sub },
+      select: { id: true },
+    });
+
+    if (!vendor) {
+      throw new ForbiddenException('No registered vendor profile found for this user account.');
+    }
+
+    return vendor.id;
+  }
 
   @Get()
   @ApiOperation({ summary: 'List incoming orders for vendor shops with optional status filter' })
@@ -30,13 +53,15 @@ export class VendorOrdersController {
   @ApiQuery({ name: 'page', required: false, example: 1 })
   @ApiQuery({ name: 'limit', required: false, example: 20 })
   @ApiResponse({ status: 200, description: 'Paginated list of vendor orders' })
+  @ApiResponse({ status: 403, description: 'User does not have a registered vendor profile' })
   async listOrders(
-    @CurrentUser('sub') vendorId: string,
+    @CurrentUser() user: AuthenticatedUser,
     @Query('shopId') shopId?: string,
     @Query('status') status?: OrderStatus,
     @Query('page') page?: number,
     @Query('limit') limit?: number,
   ) {
+    const vendorId = await this.resolveVendorId(user);
     return await this.ordersService.listVendorOrders(vendorId, {
       shopId,
       status,
@@ -52,18 +77,21 @@ export class VendorOrdersController {
   @ApiResponse({ status: 403, description: 'Not authorized for this shop' })
   async getOrder(
     @Param('id') orderId: string,
-    @CurrentUser('sub') vendorId: string,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
+    const vendorId = await this.resolveVendorId(user);
     return await this.ordersService.getOrderById(orderId, vendorId, UserRole.VENDOR);
   }
 
   @Post(':id/accept')
   @ApiOperation({ summary: 'Vendor accepts incoming order' })
   @ApiResponse({ status: 200, description: 'Order marked as ACCEPTED' })
+  @ApiResponse({ status: 403, description: 'Not authorized for this shop' })
   async acceptOrder(
     @Param('id') orderId: string,
-    @CurrentUser('sub') vendorId: string,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
+    const vendorId = await this.resolveVendorId(user);
     return await this.ordersService.updateStatus(
       orderId,
       OrderStatus.ACCEPTED,
@@ -76,11 +104,13 @@ export class VendorOrdersController {
   @Post(':id/reject')
   @ApiOperation({ summary: 'Vendor rejects incoming order (releases reserved stock)' })
   @ApiResponse({ status: 200, description: 'Order marked as REJECTED and inventory released' })
+  @ApiResponse({ status: 403, description: 'Not authorized for this shop' })
   async rejectOrder(
     @Param('id') orderId: string,
-    @CurrentUser('sub') vendorId: string,
+    @CurrentUser() user: AuthenticatedUser,
     @Body('reason') reason?: string,
   ) {
+    const vendorId = await this.resolveVendorId(user);
     return await this.ordersService.updateStatus(
       orderId,
       OrderStatus.REJECTED,
@@ -93,10 +123,12 @@ export class VendorOrdersController {
   @Post(':id/preparing')
   @ApiOperation({ summary: 'Vendor starts preparing order' })
   @ApiResponse({ status: 200, description: 'Order marked as PREPARING' })
+  @ApiResponse({ status: 403, description: 'Not authorized for this shop' })
   async markPreparing(
     @Param('id') orderId: string,
-    @CurrentUser('sub') vendorId: string,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
+    const vendorId = await this.resolveVendorId(user);
     return await this.ordersService.updateStatus(
       orderId,
       OrderStatus.PREPARING,
@@ -109,10 +141,12 @@ export class VendorOrdersController {
   @Post(':id/ready')
   @ApiOperation({ summary: 'Vendor marks order as packed and ready for delivery pickup' })
   @ApiResponse({ status: 200, description: 'Order marked as READY_FOR_PICKUP' })
+  @ApiResponse({ status: 403, description: 'Not authorized for this shop' })
   async markReady(
     @Param('id') orderId: string,
-    @CurrentUser('sub') vendorId: string,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
+    const vendorId = await this.resolveVendorId(user);
     return await this.ordersService.updateStatus(
       orderId,
       OrderStatus.READY_FOR_PICKUP,

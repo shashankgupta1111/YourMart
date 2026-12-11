@@ -149,5 +149,37 @@ describe('VendorsService', () => {
         service.createStaff('vendor-1', { name: 'Vikas', phone: '9876543210' }),
       ).rejects.toThrow(BadRequestException);
     });
+
+    it('should look up and create staff user using composite phone_role key', async () => {
+      mockPrisma.vendor.findUnique.mockResolvedValue({
+        id: 'vendor-1',
+        verificationStatus: VerificationStatus.APPROVED,
+      });
+      mockPrisma.user.findUnique.mockResolvedValue(null);
+      mockPrisma.user.create.mockResolvedValue({
+        id: 'staff-user-1',
+        phone: '9876543210',
+        name: 'Vikas',
+        role: UserRole.VENDOR,
+      });
+      mockPrisma.vendorDeliveryStaff.upsert.mockResolvedValue({
+        id: 'staff-1',
+        vendorId: 'vendor-1',
+        userId: 'staff-user-1',
+        name: 'Vikas',
+        phone: '9876543210',
+        isActive: true,
+      });
+
+      const staff = await service.createStaff('vendor-1', { name: 'Vikas', phone: '9876543210' });
+
+      expect(mockPrisma.user.findUnique).toHaveBeenCalledWith({
+        where: { phone_role: { phone: '9876543210', role: UserRole.VENDOR } },
+      });
+      expect(mockPrisma.user.create).toHaveBeenCalledWith({
+        data: { phone: '9876543210', name: 'Vikas', role: UserRole.VENDOR },
+      });
+      expect(staff.id).toBe('staff-1');
+    });
   });
 });
