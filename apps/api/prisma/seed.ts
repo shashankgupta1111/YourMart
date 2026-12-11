@@ -475,6 +475,168 @@ async function main() {
     },
   });
 
+  // 14. Seed Quick QA Testing Accounts (9999999999 / 9999999998 / 9999999997 — OTP 000000)
+  console.log('  -> Seeding Quick QA Testing Accounts (9999999999 / 9999999998 / 9999999997)...');
+  const testCustomer = await prisma.user.upsert({
+    where: {
+      phone_role: {
+        phone: '+919999999999',
+        role: UserRole.CUSTOMER,
+      },
+    },
+    update: {},
+    create: {
+      phone: '+919999999999',
+      email: 'customer.test@yourmart.com',
+      name: 'Test Customer',
+      role: UserRole.CUSTOMER,
+      isActive: true,
+    },
+  });
+
+  const existingTestAddr = await prisma.address.findFirst({
+    where: { userId: testCustomer.id },
+  });
+  if (!existingTestAddr) {
+    await prisma.address.create({
+      data: {
+        userId: testCustomer.id,
+        label: 'Home',
+        street: '100 Feet Road, Indiranagar',
+        city: 'Bangalore',
+        state: 'Karnataka',
+        postalCode: '560038',
+        latitude: 12.9716,
+        longitude: 77.6412,
+        isDefault: true,
+      },
+    });
+  }
+
+  const testVendorUser = await prisma.user.upsert({
+    where: {
+      phone_role: {
+        phone: '+919999999998',
+        role: UserRole.VENDOR,
+      },
+    },
+    update: {},
+    create: {
+      phone: '+919999999998',
+      email: 'vendor.test@yourmart.com',
+      name: 'Test Vendor',
+      role: UserRole.VENDOR,
+      isActive: true,
+    },
+  });
+
+  const testVendor = await prisma.vendor.upsert({
+    where: { userId: testVendorUser.id },
+    update: {},
+    create: {
+      userId: testVendorUser.id,
+      businessName: 'YourMart Test Mart LLP',
+      ownerName: 'Test Vendor',
+      gstin: '29TESTV1234F1Z5',
+      pan: 'TESTV1234F',
+      verificationStatus: VerificationStatus.APPROVED,
+    },
+  });
+
+  const existingTestSub = await prisma.subscription.findFirst({
+    where: { vendorId: testVendor.id, status: SubscriptionStatus.ACTIVE },
+  });
+  if (!existingTestSub) {
+    await prisma.subscription.create({
+      data: {
+        vendorId: testVendor.id,
+        planId: growthPlan.id,
+        status: SubscriptionStatus.ACTIVE,
+        startAt: new Date(),
+        endAt: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000),
+      },
+    });
+  }
+
+  const testShop = await prisma.shop.upsert({
+    where: { slug: 'yourmart-test-mart' },
+    update: {},
+    create: {
+      vendorId: testVendor.id,
+      categoryId: groceryCategory.id,
+      name: 'YourMart Test Mart',
+      slug: 'yourmart-test-mart',
+      description: 'QA test neighborhood store for fast checkout and order testing.',
+      street: '80 Feet Road, Koramangala 4th Block',
+      city: 'Bangalore',
+      state: 'Karnataka',
+      postalCode: '560034',
+      latitude: 12.9352,
+      longitude: 77.6245,
+      deliveryRadiusKm: 10.0,
+      minOrderAmount: 50.0,
+      isOpen: true,
+      isVerified: true,
+    },
+  });
+
+  for (let day = 0; day <= 6; day++) {
+    await prisma.shopHour.upsert({
+      where: { shopId_dayOfWeek: { shopId: testShop.id, dayOfWeek: day } },
+      update: {},
+      create: {
+        shopId: testShop.id,
+        dayOfWeek: day,
+        openTime: '06:00',
+        closeTime: '23:59',
+        isClosed: false,
+      },
+    });
+  }
+
+  await prisma.shopDeliverySetting.upsert({
+    where: { shopId: testShop.id },
+    update: {},
+    create: {
+      shopId: testShop.id,
+      mode: DeliveryMode.YOURMART_MANAGED,
+      baseDeliveryFee: 20.0,
+      perKmRate: 8.0,
+      freeDeliveryThreshold: 299.0,
+    },
+  });
+
+  const testDriverUser = await prisma.user.upsert({
+    where: {
+      phone_role: {
+        phone: '+919999999997',
+        role: UserRole.DELIVERY_PARTNER,
+      },
+    },
+    update: {},
+    create: {
+      phone: '+919999999997',
+      email: 'driver.test@yourmart.com',
+      name: 'Test Driver',
+      role: UserRole.DELIVERY_PARTNER,
+      isActive: true,
+    },
+  });
+
+  await prisma.deliveryPartner.upsert({
+    where: { userId: testDriverUser.id },
+    update: {},
+    create: {
+      userId: testDriverUser.id,
+      vehicleType: 'BIKE',
+      isOnline: true,
+      isVerified: true,
+      currentLat: 12.9716,
+      currentLng: 77.5946,
+      lastLocationAt: new Date(),
+    },
+  });
+
   console.log('✅ YourMart database seeding completed successfully!');
 }
 

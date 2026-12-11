@@ -83,10 +83,16 @@ describe('OtpService', () => {
       );
     });
 
-    it('should allow immediate resend for test number 9999999999 in test env', async () => {
+    it('should allow immediate resend for test numbers 9999999999/98/97 in test env with 000000', async () => {
       await service.sendOtp('9999999999');
       const resend = await service.sendOtp('9999999999');
-      expect(resend.devOtp).toBe('123456');
+      expect(resend.devOtp).toBe('000000');
+
+      const vendorRes = await service.sendOtp('+919999999998', UserRole.VENDOR);
+      expect(vendorRes.devOtp).toBe('000000');
+
+      const deliveryRes = await service.sendOtp('+919999999997', UserRole.DELIVERY_PARTNER);
+      expect(deliveryRes.devOtp).toBe('000000');
     });
   });
 
@@ -147,9 +153,13 @@ describe('OtpService', () => {
       ).resolves.toBe(true);
     });
 
-    it('should verify QA test bypass number 9999999999 with 123456 in test env', async () => {
-      const verified = await service.verifyOtp('9999999999', '123456');
-      expect(verified).toBe(true);
+    it('should verify QA test bypass numbers 9999999999/98/97 with 000000 in test env', async () => {
+      expect(await service.verifyOtp('9999999999', '000000', UserRole.CUSTOMER)).toBe(true);
+      expect(await service.verifyOtp('+919999999998', '000000', UserRole.VENDOR)).toBe(true);
+      expect(
+        await service.verifyOtp('+919999999997', '000000', UserRole.DELIVERY_PARTNER),
+      ).toBe(true);
+      expect(await service.verifyOtp('9999999999', '123456', UserRole.CUSTOMER)).toBe(true);
     });
 
     it('should REJECT test bypass 9999999999/123456 in production even if ALLOW_TEST_OTP=true', async () => {

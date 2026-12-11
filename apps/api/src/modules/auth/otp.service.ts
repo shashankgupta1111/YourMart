@@ -18,6 +18,16 @@ import { UserRole } from '@yourmart/shared-types';
 
 export const SMS_PROVIDER = 'SMS_PROVIDER';
 const OTP_ATTEMPTS_TTL_SECONDS = 15 * 60; // 15 minutes
+const TEST_BYPASS_PHONES = new Set<string>([
+  '9999999999',
+  '+919999999999',
+  '9999999998',
+  '+919999999998',
+  '9999999997',
+  '+919999999997',
+]);
+const TEST_BYPASS_OTP = '000000';
+const TEST_BYPASS_ACCEPTED_OTPS = new Set<string>(['000000', '123456']);
 const ALLOWED_OTP_ROLES = new Set<UserRole>([
   UserRole.CUSTOMER,
   UserRole.VENDOR,
@@ -126,7 +136,7 @@ export class OtpService {
     this.assertMobileAccountType(accountType);
 
     const isProd = process.env.NODE_ENV === 'production';
-    const isTestBypassNumber = this.isTestOtpAllowed() && phone === '9999999999';
+    const isTestBypassNumber = this.isTestOtpAllowed() && TEST_BYPASS_PHONES.has(phone);
     const { otpKey, cooldownKey, attemptsKey } = this.buildKeys(phone, accountType);
 
     // 1. Check Resend Cooldown
@@ -140,7 +150,7 @@ export class OtpService {
 
     // 2. Generate cryptographically secure 6-digit code
     const otp = isTestBypassNumber
-      ? '123456'
+      ? TEST_BYPASS_OTP
       : crypto.randomInt(100000, 999999).toString();
 
     // 3. Store OTP in Redis (or TTL-enforced in-memory fallback)
@@ -169,7 +179,11 @@ export class OtpService {
     this.assertMobileAccountType(accountType);
 
     // 1. Strictly gated test bypass for QA/automated testing (never allowed in production)
-    if (this.isTestOtpAllowed() && phone === '9999999999' && inputOtp === '123456') {
+    if (
+      this.isTestOtpAllowed() &&
+      TEST_BYPASS_PHONES.has(phone) &&
+      TEST_BYPASS_ACCEPTED_OTPS.has(inputOtp)
+    ) {
       return true;
     }
 
