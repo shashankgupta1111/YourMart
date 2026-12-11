@@ -1,49 +1,185 @@
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
 
-export interface ApiResponse<T = unknown> {
+export interface ApiMeta {
+  timestamp?: string;
+  page?: number;
+  limit?: number;
+  total?: number;
+  totalPages?: number;
+}
+
+export interface ApiResponseEnvelope<T = unknown> {
   success: boolean;
   data: T;
   message?: string;
-  meta?: {
-    page?: number;
-    limit?: number;
-    total?: number;
-    totalPages?: number;
+  meta?: ApiMeta;
+}
+
+export interface ApiErrorEnvelope {
+  success?: false;
+  message?: string;
+  error?: {
+    code?: string;
+    message?: string;
+    details?: unknown[];
   };
+}
+
+export interface AdminUserProfile {
+  id: string;
+  email: string | null;
+  name: string | null;
+  phone: string;
+  role: string;
+  subRoles: string[];
+  permissions: string[];
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code?: string;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+let activeRefreshPromise: Promise<boolean> | null = null;
+
+async function attemptAdminRefresh(): Promise<boolean> {
+  if (activeRefreshPromise) {
+    return activeRefreshPromise;
+  }
+
+  activeRefreshPromise = (async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/admin/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      return res.ok;
+    } catch {
+      return false;
+    } finally {
+      activeRefreshPromise = null;
+    }
+  })();
+
+  return activeRefreshPromise;
+}
+
+function redirectToLogin(): void {
+  if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
+    const nextPath = `${window.location.pathname}${window.location.search}`;
+    const loginUrl =
+      nextPath && nextPath !== '/'
+        ? `/login?next=${encodeURIComponent(nextPath)}`
+        : '/login';
+    window.location.assign(loginUrl);
+  }
+}
+
+function isAuthLifecycleEndpoint(endpoint: string): boolean {
+  const normalized = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+  return (
+    normalized.startsWith('/admin/auth/login') ||
+    normalized.startsWith('/admin/auth/refresh') ||
+    normalized.startsWith('/admin/auth/logout')
+  );
+}
+
+function extractErrorDetails(body: unknown, status: number): { message: string; code?: string } {
+  if (body && typeof body === 'object') {
+    const errBody = body as ApiErrorEnvelope;
+    if (errBody.error && typeof errBody.error.message === 'string') {
+      return { message: errBody.error.message, code: errBody.error.code };
+    }
+    if (typeof errBody.message === 'string') {
+      return { message: errBody.message };
+    }
+  }
+  return { message: `Request failed with status ${status}` };
+}
+
+function unwrapEnvelope<T>(payload: unknown): T {
+  if (
+    payload &&
+    typeof payload === 'object' &&
+    'success' in payload &&
+    (payload as ApiResponseEnvelope<T>).success === true &&
+    'data' in payload
+  ) {
+    return (payload as ApiResponseEnvelope<T>).data;
+  }
+  return payload as T;
 }
 
 export async function fetchWithAuth<T>(
   endpoint: string,
   options: RequestInit = {},
+  allowRefreshRetry = true,
 ): Promise<T> {
-  const token = typeof window !== 'undefined' ? localStorage.getItem('ym_admin_token') : null;
-
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    ...(options.headers as Record<string, string>),
+    ...(options.headers as Record<string, string> | undefined),
   };
-
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
 
   const url = `${API_BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
 
-  try {
-    const res = await fetch(url, {
-      ...options,
-      headers,
-    });
+  const res = await fetch(url, {
+    ...options,
+    credentials: 'include',
+    headers,
+  });
 
-    if (!res.ok) {
-      const errorJson = await res.json().catch(() => ({}));
-      throw new Error(errorJson.message || `Request failed with status ${res.status}`);
+  if (res.status === 401 && allowRefreshRetry && !isAuthLifecycleEndpoint(endpoint)) {
+    const refreshed = await attemptAdminRefresh();
+    if (refreshed) {
+      return fetchWithAuth<T>(endpoint, options, false);
     }
-
-    return await res.json();
-  } catch (err) {
-    // In dev / static rendering or when API is offline, return fallback gracefully
-    console.warn(`[API] fetch error on ${endpoint}:`, (err as Error).message);
-    throw err;
+    redirectToLogin();
+    throw new ApiError('Your admin session has expired. Please sign in again.', 401, 'UNAUTHORIZED');
   }
+
+  const rawJson: unknown = await res.json().catch(() => null);
+
+  if (!res.ok) {
+    if (res.status === 401 && !isAuthLifecycleEndpoint(endpoint)) {
+      redirectToLogin();
+    }
+    const { message, code } = extractErrorDetails(rawJson, res.status);
+    throw new ApiError(message, res.status, code);
+  }
+
+  return unwrapEnvelope<T>(rawJson);
+}
+
+export async function adminLogin(
+  email: string,
+  password: string,
+): Promise<{ user: AdminUserProfile }> {
+  return fetchWithAuth<{ user: AdminUserProfile }>(
+    '/admin/auth/login',
+    {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    },
+    false,
+  );
+}
+
+export async function adminLogout(): Promise<{ loggedOut: boolean }> {
+  return fetchWithAuth<{ loggedOut: boolean }>(
+    '/admin/auth/logout',
+    { method: 'POST' },
+    false,
+  );
+}
+
+export async function adminGetMe(): Promise<{ user: AdminUserProfile }> {
+  return fetchWithAuth<{ user: AdminUserProfile }>('/admin/auth/me');
 }

@@ -1,6 +1,6 @@
 import './globals.css';
 import type { Metadata } from 'next';
-import { AdminSidebar } from '../components/sidebar';
+import { AdminShell } from '../components/admin-shell';
 
 export const metadata: Metadata = {
   title: 'YourMart — Operations & Governance Console',
@@ -15,12 +15,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="antialiased font-sans bg-slate-50 text-slate-900">
-        <div className="flex min-h-screen">
-          <AdminSidebar />
-          <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
-            {children}
-          </div>
-        </div>
+        <AdminShell>{children}</AdminShell>
       </body>
     </html>
   );

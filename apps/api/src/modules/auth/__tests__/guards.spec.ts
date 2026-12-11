@@ -19,12 +19,18 @@ describe('Auth Guards', () => {
   const createMockContext = (
     user?: Partial<AuthenticatedUser>,
     params: Record<string, string | undefined> = {},
-    headers: { authorization?: string } = {},
+    headers: { authorization?: string; cookie?: string; origin?: string; referer?: string } = {},
+    method = 'GET',
   ): {
     ctx: ExecutionContext;
-    request: { user?: Partial<AuthenticatedUser>; params: Record<string, string | undefined>; headers: { authorization?: string } };
+    request: {
+      method: string;
+      user?: Partial<AuthenticatedUser>;
+      params: Record<string, string | undefined>;
+      headers: { authorization?: string; cookie?: string; origin?: string; referer?: string };
+    };
   } => {
-    const request = { user, params, headers };
+    const request = { method, user, params, headers };
     const ctx = {
       switchToHttp: () => ({
         getRequest: () => request,
@@ -98,6 +104,107 @@ describe('Auth Guards', () => {
       await expect(guard.canActivate(ctx)).resolves.toBe(true);
       expect(request.user?.accountType).toBe(UserRole.VENDOR);
       expect(request.user?.sessionId).toBe('sess-1');
+    });
+
+    it('should authenticate admin via ym_admin_access cookie when Authorization header is absent', async () => {
+      jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(false);
+      mockTokenService.verifyAccessToken.mockReturnValue({
+        sub: 'admin-1',
+        phone: '+919999999999',
+        role: UserRole.ADMIN,
+        accountType: UserRole.ADMIN,
+        sessionId: 'sess-admin-1',
+      });
+      mockPrisma.user.findUnique.mockResolvedValue({
+        id: 'admin-1',
+        isActive: true,
+        role: UserRole.ADMIN,
+      });
+
+      const { ctx, request } = createMockContext(
+        undefined,
+        {},
+        { cookie: 'foo=bar; ym_admin_access=cookie.jwt.token' },
+        'GET',
+      );
+      await expect(guard.canActivate(ctx)).resolves.toBe(true);
+      expect(mockTokenService.verifyAccessToken).toHaveBeenCalledWith('cookie.jwt.token');
+      expect(request.user?.sub).toBe('admin-1');
+    });
+
+    it('should allow cookie-authenticated state-changing request from trusted CORS origin', async () => {
+      const prevCors = process.env.CORS_ORIGINS;
+      process.env.CORS_ORIGINS = 'https://admin.yourmart.in';
+      try {
+        jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(false);
+        mockTokenService.verifyAccessToken.mockReturnValue({
+          sub: 'admin-1',
+          phone: '+919999999999',
+          role: UserRole.ADMIN,
+          accountType: UserRole.ADMIN,
+        });
+        mockPrisma.user.findUnique.mockResolvedValue({
+          id: 'admin-1',
+          isActive: true,
+          role: UserRole.ADMIN,
+        });
+
+        const { ctx } = createMockContext(
+          undefined,
+          {},
+          {
+            cookie: 'ym_admin_access=cookie.jwt.token',
+            origin: 'https://admin.yourmart.in',
+          },
+          'POST',
+        );
+        await expect(guard.canActivate(ctx)).resolves.toBe(true);
+      } finally {
+        if (prevCors === undefined) delete process.env.CORS_ORIGINS;
+        else process.env.CORS_ORIGINS = prevCors;
+      }
+    });
+
+    it('should reject cookie-authenticated state-changing request with untrusted Origin (CSRF defense)', async () => {
+      const prevCors = process.env.CORS_ORIGINS;
+      process.env.CORS_ORIGINS = 'https://admin.yourmart.in';
+      try {
+        jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(false);
+        const { ctx } = createMockContext(
+          undefined,
+          {},
+          {
+            cookie: 'ym_admin_access=cookie.jwt.token',
+            origin: 'https://evil.example.com',
+          },
+          'POST',
+        );
+        await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
+      } finally {
+        if (prevCors === undefined) delete process.env.CORS_ORIGINS;
+        else process.env.CORS_ORIGINS = prevCors;
+      }
+    });
+
+    it('should reject cookie-authenticated PUT request with untrusted Referer when Origin is absent', async () => {
+      const prevCors = process.env.CORS_ORIGINS;
+      process.env.CORS_ORIGINS = 'https://admin.yourmart.in';
+      try {
+        jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(false);
+        const { ctx } = createMockContext(
+          undefined,
+          {},
+          {
+            cookie: 'ym_admin_access=cookie.jwt.token',
+            referer: 'https://evil.example.com/phish',
+          },
+          'PUT',
+        );
+        await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
+      } finally {
+        if (prevCors === undefined) delete process.env.CORS_ORIGINS;
+        else process.env.CORS_ORIGINS = prevCors;
+      }
     });
   });
 
