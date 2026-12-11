@@ -480,13 +480,17 @@ async function main() {
   const testCustomer = await prisma.user.upsert({
     where: {
       phone_role: {
-        phone: '+919999999999',
+        phone: '9999999999',
         role: UserRole.CUSTOMER,
       },
     },
-    update: {},
+    update: {
+      name: 'Test Customer',
+      email: 'customer.test@yourmart.com',
+      isActive: true,
+    },
     create: {
-      phone: '+919999999999',
+      phone: '9999999999',
       email: 'customer.test@yourmart.com',
       name: 'Test Customer',
       role: UserRole.CUSTOMER,
@@ -516,13 +520,17 @@ async function main() {
   const testVendorUser = await prisma.user.upsert({
     where: {
       phone_role: {
-        phone: '+919999999998',
+        phone: '9999999998',
         role: UserRole.VENDOR,
       },
     },
-    update: {},
+    update: {
+      name: 'Test Vendor',
+      email: 'vendor.test@yourmart.com',
+      isActive: true,
+    },
     create: {
-      phone: '+919999999998',
+      phone: '9999999998',
       email: 'vendor.test@yourmart.com',
       name: 'Test Vendor',
       role: UserRole.VENDOR,
@@ -609,13 +617,17 @@ async function main() {
   const testDriverUser = await prisma.user.upsert({
     where: {
       phone_role: {
-        phone: '+919999999997',
+        phone: '9999999997',
         role: UserRole.DELIVERY_PARTNER,
       },
     },
-    update: {},
+    update: {
+      name: 'Test Driver',
+      email: 'driver.test@yourmart.com',
+      isActive: true,
+    },
     create: {
-      phone: '+919999999997',
+      phone: '9999999997',
       email: 'driver.test@yourmart.com',
       name: 'Test Driver',
       role: UserRole.DELIVERY_PARTNER,
