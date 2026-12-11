@@ -13,6 +13,7 @@ import { AdminService } from './admin.service';
 import {
   AdminQueryOrdersDto,
   AdminQueryUsersDto,
+  AssignAdminRolesDto,
   CreateCouponDto,
   ToggleUserStatusDto,
 } from './dto';
@@ -95,5 +96,41 @@ export class AdminController {
     @Body() dto: CreateCouponDto,
   ) {
     return await this.adminService.createCoupon(adminId, dto);
+  }
+
+  @Get('payments')
+  @ApiOperation({ summary: 'List platform payments and associated refunds with pagination' })
+  @ApiQuery({ name: 'page', required: false, example: 1 })
+  @ApiQuery({ name: 'limit', required: false, example: 20 })
+  @ApiQuery({ name: 'status', required: false, example: 'COMPLETED' })
+  @ApiResponse({ status: 200, description: 'Paginated payment records' })
+  async listPayments(
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
+    @Query('status') status?: string,
+  ) {
+    return await this.adminService.listPayments(
+      page ? Number(page) : 1,
+      limit ? Number(limit) : 20,
+      status,
+    );
+  }
+
+  @Get('roles')
+  @ApiOperation({ summary: 'List available admin sub-roles and permissions' })
+  @ApiResponse({ status: 200, description: 'Admin sub-role catalog' })
+  async listRoles() {
+    return await this.adminService.listRoles();
+  }
+
+  @Put('users/:id/roles')
+  @ApiOperation({ summary: 'Assign admin sub-roles to an ADMIN user with audit trail' })
+  @ApiResponse({ status: 200, description: 'Updated admin sub-roles' })
+  async assignUserRoles(
+    @Param('id') userId: string,
+    @CurrentUser('sub') adminId: string,
+    @Body() dto: AssignAdminRolesDto,
+  ) {
+    return await this.adminService.assignUserRoles(adminId, userId, dto.roleIds);
   }
 }

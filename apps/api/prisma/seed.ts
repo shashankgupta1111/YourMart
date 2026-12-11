@@ -7,6 +7,7 @@ import {
   DeliveryMode,
   AdminRoleType,
 } from '@prisma/client';
+import * as bcrypt from 'bcrypt';
 
 const prisma = new PrismaClient();
 
@@ -26,6 +27,11 @@ async function main() {
 
   // 2. Seed Super Admin User
   console.log('  -> Seeding Super Admin user...');
+  const adminPasswordHash = await bcrypt.hash(
+    process.env.ADMIN_SEED_PASSWORD || 'Admin@YourMart2026!',
+    10,
+  );
+
   const adminUser = await prisma.user.upsert({
     where: {
       phone_role: {
@@ -33,10 +39,13 @@ async function main() {
         role: UserRole.ADMIN,
       },
     },
-    update: {},
+    update: {
+      passwordHash: adminPasswordHash,
+    },
     create: {
       phone: '+919999999999',
       email: 'admin@yourmart.com',
+      passwordHash: adminPasswordHash,
       name: 'YourMart Super Admin',
       role: UserRole.ADMIN,
       isActive: true,

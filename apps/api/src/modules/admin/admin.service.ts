@@ -313,4 +313,133 @@ export class AdminService {
 
     return coupon;
   }
+
+  /**
+   * Paginated list of platform payments and associated refunds
+   */
+  async listPayments(page = 1, limit = 20, status?: string) {
+    const safePage = Math.max(Number(page) || 1, 1);
+    const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 100);
+    const skip = (safePage - 1) * safeLimit;
+
+    const where: Record<string, unknown> = {};
+    if (status) {
+      where.status = status;
+    }
+
+    const [total, items] = await Promise.all([
+      this.prisma.payment.count({ where }),
+      this.prisma.payment.findMany({
+        where,
+        skip,
+        take: safeLimit,
+        include: {
+          order: {
+            select: {
+              id: true,
+              orderNumber: true,
+              totalAmount: true,
+              status: true,
+              shop: { select: { id: true, name: true } },
+              user: { select: { id: true, name: true, phone: true } },
+            },
+          },
+          refunds: {
+            orderBy: { createdAt: 'desc' },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    return {
+      items,
+      meta: {
+        page: safePage,
+        limit: safeLimit,
+        total,
+        totalPages: Math.ceil(total / safeLimit),
+      },
+    };
+  }
+
+  /**
+   * List defined admin sub-roles and their permissions
+   */
+  async listRoles() {
+    return await this.prisma.role.findMany({
+      include: {
+        permissions: {
+          include: {
+            permission: true,
+          },
+        },
+        _count: {
+          select: { userRoles: true },
+        },
+      },
+      orderBy: { name: 'asc' },
+    });
+  }
+
+  /**
+   * Assign admin sub-roles to an ADMIN user with audit trail
+   */
+  async assignUserRoles(adminId: string, userId: string, roleIds: string[]) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, role: true, email: true, name: true },
+    });
+
+    if (!user) {
+      throw new NotFoundException(`User with ID ${userId} not found`);
+    }
+
+    if ((user.role as UserRole) !== UserRole.ADMIN) {
+      throw new BadRequestException('Sub-roles can only be assigned to ADMIN accounts.');
+    }
+
+    const uniqueRoleIds = Array.from(new Set(roleIds));
+
+    if (uniqueRoleIds.length > 0) {
+      const existingRoles = await this.prisma.role.findMany({
+        where: { id: { in: uniqueRoleIds } },
+        select: { id: true },
+      });
+      if (existingRoles.length !== uniqueRoleIds.length) {
+        throw new BadRequestException('One or more specified role IDs do not exist.');
+      }
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.userRoleMapping.deleteMany({ where: { userId } }),
+      ...(uniqueRoleIds.length > 0
+        ? [
+            this.prisma.userRoleMapping.createMany({
+              data: uniqueRoleIds.map((roleId) => ({ userId, roleId })),
+            }),
+          ]
+        : []),
+    ]);
+
+    await this.prisma.auditLog.create({
+      data: {
+        actorId: adminId,
+        action: 'ADMIN_ROLES_UPDATED',
+        entityType: 'USER',
+        entityId: userId,
+        metadata: { roleIds: uniqueRoleIds, targetEmail: user.email },
+      },
+    });
+
+    const updatedRoles = await this.prisma.userRoleMapping.findMany({
+      where: { userId },
+      include: { role: true },
+    });
+
+    return {
+      userId,
+      roles: updatedRoles.map((r) => r.role),
+    };
+  }
 }
