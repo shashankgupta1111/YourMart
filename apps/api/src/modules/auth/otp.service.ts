@@ -1,5 +1,7 @@
 import {
   Injectable,
+  Inject,
+  Optional,
   BadRequestException,
   HttpException,
   HttpStatus,
@@ -12,29 +14,124 @@ import {
   OTP_RESEND_COOLDOWN_SECONDS,
   OTP_MAX_ATTEMPTS,
 } from '@yourmart/shared-constants';
+import { UserRole } from '@yourmart/shared-types';
+
+export const SMS_PROVIDER = 'SMS_PROVIDER';
+const OTP_ATTEMPTS_TTL_SECONDS = 15 * 60; // 15 minutes
+const ALLOWED_OTP_ROLES = new Set<UserRole>([
+  UserRole.CUSTOMER,
+  UserRole.VENDOR,
+  UserRole.DELIVERY_PARTNER,
+]);
+
+export interface SmsDispatchResult {
+  delivered: boolean;
+  provider: string;
+  messageId?: string;
+}
+
+export interface SmsProvider {
+  sendOtpSms(
+    phone: string,
+    otp: string,
+    accountType: UserRole,
+  ): Promise<SmsDispatchResult>;
+}
+
+@Injectable()
+export class DevLoggerSmsProvider implements SmsProvider {
+  private readonly logger = new Logger(DevLoggerSmsProvider.name);
+
+  async sendOtpSms(
+    phone: string,
+    otp: string,
+    accountType: UserRole,
+  ): Promise<SmsDispatchResult> {
+    const maskedPhone = `${phone.slice(0, 3)}****${phone.slice(7)}`;
+    const isProd = process.env.NODE_ENV === 'production';
+
+    if (isProd) {
+      this.logger.warn(
+        `[SMS GATEWAY NOT CONFIGURED] Skipping raw OTP log in production for ${accountType} ${maskedPhone}`,
+      );
+      return { delivered: false, provider: 'dev-logger-disabled-in-prod' };
+    }
+
+    this.logger.log(
+      `[OTP DISPATCH] Account: ${accountType} | Mobile: ${maskedPhone} | Code: ${otp}`,
+    );
+    return {
+      delivered: true,
+      provider: 'dev-logger',
+      messageId: `dev_${Date.now()}`,
+    };
+  }
+}
+
+interface LocalOtpEntry {
+  otp: string;
+  expiresAt: number;
+}
+
+interface LocalAttemptEntry {
+  count: number;
+  expiresAt: number;
+}
 
 @Injectable()
 export class OtpService {
   private readonly logger = new Logger(OtpService.name);
+  private readonly defaultSmsProvider = new DevLoggerSmsProvider();
 
   // In-memory fallback if Redis is unavailable in local dev without docker
-  private localOtpStore = new Map<string, { otp: string; expiresAt: number }>();
+  private localOtpStore = new Map<string, LocalOtpEntry>();
   private localCooldownStore = new Map<string, number>();
-  private localAttemptsStore = new Map<string, number>();
+  private localAttemptsStore = new Map<string, LocalAttemptEntry>();
 
-  constructor(private readonly redis: RedisService) {}
+  constructor(
+    private readonly redis: RedisService,
+    @Optional() @Inject(SMS_PROVIDER) private readonly smsProvider?: SmsProvider,
+  ) {}
+
+  private isTestOtpAllowed(): boolean {
+    return (
+      process.env.NODE_ENV === 'test' ||
+      (process.env.NODE_ENV !== 'production' && process.env.ALLOW_TEST_OTP === 'true')
+    );
+  }
+
+  private assertMobileAccountType(accountType: UserRole): void {
+    if (!ALLOWED_OTP_ROLES.has(accountType)) {
+      throw new BadRequestException(
+        'Mobile OTP authentication is only supported for CUSTOMER, VENDOR, and DELIVERY_PARTNER accounts.',
+      );
+    }
+  }
+
+  private buildKeys(phone: string, accountType: UserRole) {
+    return {
+      otpKey: `auth:otp:${accountType}:${phone}`,
+      cooldownKey: `auth:otp_cooldown:${accountType}:${phone}`,
+      attemptsKey: `auth:otp_attempts:${accountType}:${phone}`,
+    };
+  }
 
   /**
-   * Send 6-digit OTP to mobile phone with cooldown and rate-limit safeguards
+   * Send 6-digit OTP to mobile phone scoped by accountType with cooldown and rate-limit safeguards
    */
-  async sendOtp(phone: string): Promise<{ cooldownSeconds: number; devOtp?: string }> {
-    const isTestNumber = phone === '9999999999';
-    const isDev = process.env.NODE_ENV !== 'production';
+  async sendOtp(
+    phone: string,
+    accountType: UserRole = UserRole.CUSTOMER,
+  ): Promise<{ cooldownSeconds: number; devOtp?: string }> {
+    this.assertMobileAccountType(accountType);
+
+    const isProd = process.env.NODE_ENV === 'production';
+    const isTestBypassNumber = this.isTestOtpAllowed() && phone === '9999999999';
+    const { otpKey, cooldownKey, attemptsKey } = this.buildKeys(phone, accountType);
 
     // 1. Check Resend Cooldown
-    const cooldownKey = `auth:otp_cooldown:${phone}`;
     const isInCooldown = await this.checkCooldown(cooldownKey);
-    if (isInCooldown && !isTestNumber) {
+    if (isInCooldown && !isTestBypassNumber) {
       throw new HttpException(
         'Please wait before requesting another OTP',
         HttpStatus.TOO_MANY_REQUESTS,
@@ -42,35 +139,41 @@ export class OtpService {
     }
 
     // 2. Generate cryptographically secure 6-digit code
-    const otp = isTestNumber ? '123456' : crypto.randomInt(100000, 999999).toString();
+    const otp = isTestBypassNumber
+      ? '123456'
+      : crypto.randomInt(100000, 999999).toString();
 
-    // 3. Store OTP in Redis (or in-memory fallback)
-    const otpKey = `auth:otp:${phone}`;
-    const attemptsKey = `auth:otp_attempts:${phone}`;
-
+    // 3. Store OTP in Redis (or TTL-enforced in-memory fallback)
     await this.setWithTtl(otpKey, otp, OTP_EXPIRY_SECONDS);
-    await this.setWithTtl(cooldownKey, '1', OTP_RESEND_COOLDOWN_SECONDS);
+    await this.setCooldownWithTtl(cooldownKey, OTP_RESEND_COOLDOWN_SECONDS);
     await this.deleteKey(attemptsKey); // Reset failed attempts counter
 
-    this.logger.log(`[OTP DISPATCH] Mobile: ${phone.slice(0, 3)}****${phone.slice(7)} | Code: ${isDev ? otp : '******'}`);
+    // 4. Dispatch via configured SMS provider abstraction
+    const provider = this.smsProvider ?? this.defaultSmsProvider;
+    await provider.sendOtpSms(phone, otp, accountType);
 
     return {
       cooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS,
-      devOtp: isDev ? otp : undefined,
+      devOtp: isProd ? undefined : otp,
     };
   }
 
   /**
-   * Verify mobile OTP with attempt count tracking
+   * Verify mobile OTP scoped by accountType with attempt count tracking
    */
-  async verifyOtp(phone: string, inputOtp: string): Promise<boolean> {
-    // 1. Test bypass for QA/automated testing
-    if (phone === '9999999999' && inputOtp === '123456') {
+  async verifyOtp(
+    phone: string,
+    inputOtp: string,
+    accountType: UserRole = UserRole.CUSTOMER,
+  ): Promise<boolean> {
+    this.assertMobileAccountType(accountType);
+
+    // 1. Strictly gated test bypass for QA/automated testing (never allowed in production)
+    if (this.isTestOtpAllowed() && phone === '9999999999' && inputOtp === '123456') {
       return true;
     }
 
-    const otpKey = `auth:otp:${phone}`;
-    const attemptsKey = `auth:otp_attempts:${phone}`;
+    const { otpKey, attemptsKey } = this.buildKeys(phone, accountType);
 
     // 2. Check failed attempts count
     const attempts = await this.getAttempts(attemptsKey);
@@ -84,7 +187,9 @@ export class OtpService {
     // 3. Fetch stored OTP
     const storedOtp = await this.getValue(otpKey);
     if (!storedOtp) {
-      throw new BadRequestException('OTP has expired or was not requested. Please request a new OTP.');
+      throw new BadRequestException(
+        'OTP has expired or was not requested. Please request a new OTP.',
+      );
     }
 
     // 4. Constant-time comparison to prevent timing attacks
@@ -108,8 +213,27 @@ export class OtpService {
   }
 
   // ---------------------------------------------------------------------------
-  // Helper storage operations with Redis / in-memory fallback
+  // Helper storage operations with Redis / TTL-cleaned in-memory fallback
   // ---------------------------------------------------------------------------
+  private pruneExpiredLocalEntries(): void {
+    const now = Date.now();
+    for (const [k, entry] of this.localOtpStore.entries()) {
+      if (now > entry.expiresAt) {
+        this.localOtpStore.delete(k);
+      }
+    }
+    for (const [k, exp] of this.localCooldownStore.entries()) {
+      if (now >= exp) {
+        this.localCooldownStore.delete(k);
+      }
+    }
+    for (const [k, entry] of this.localAttemptsStore.entries()) {
+      if (now > entry.expiresAt) {
+        this.localAttemptsStore.delete(k);
+      }
+    }
+  }
+
   private async checkCooldown(key: string): Promise<boolean> {
     const redisClient = this.redis.getClient();
     if (redisClient && redisClient.status === 'ready') {
@@ -117,7 +241,22 @@ export class OtpService {
       return val !== null;
     }
     const exp = this.localCooldownStore.get(key);
-    return exp ? Date.now() < exp : false;
+    if (!exp) return false;
+    if (Date.now() >= exp) {
+      this.localCooldownStore.delete(key);
+      return false;
+    }
+    return true;
+  }
+
+  private async setCooldownWithTtl(key: string, ttlSeconds: number): Promise<void> {
+    const redisClient = this.redis.getClient();
+    if (redisClient && redisClient.status === 'ready') {
+      await this.redis.set(key, '1', ttlSeconds);
+      return;
+    }
+    this.pruneExpiredLocalEntries();
+    this.localCooldownStore.set(key, Date.now() + ttlSeconds * 1000);
   }
 
   private async setWithTtl(key: string, value: string, ttlSeconds: number): Promise<void> {
@@ -126,10 +265,8 @@ export class OtpService {
       await this.redis.set(key, value, ttlSeconds);
       return;
     }
+    this.pruneExpiredLocalEntries();
     this.localOtpStore.set(key, { otp: value, expiresAt: Date.now() + ttlSeconds * 1000 });
-    if (key.includes('cooldown')) {
-      this.localCooldownStore.set(key, Date.now() + ttlSeconds * 1000);
-    }
   }
 
   private async getValue(key: string): Promise<string | null> {
@@ -163,18 +300,35 @@ export class OtpService {
       const val = await this.redis.get(key);
       return val ? parseInt(val, 10) : 0;
     }
-    return this.localAttemptsStore.get(key) || 0;
+    const entry = this.localAttemptsStore.get(key);
+    if (!entry) return 0;
+    if (Date.now() > entry.expiresAt) {
+      this.localAttemptsStore.delete(key);
+      return 0;
+    }
+    return entry.count;
   }
 
   private async incrementAttempts(key: string): Promise<void> {
     const redisClient = this.redis.getClient();
     if (redisClient && redisClient.status === 'ready') {
-      const client = redisClient;
-      await client.incr(key);
-      await client.expire(key, 900); // 15 mins
+      await redisClient.incr(key);
+      await redisClient.expire(key, OTP_ATTEMPTS_TTL_SECONDS);
       return;
     }
-    const current = this.localAttemptsStore.get(key) || 0;
-    this.localAttemptsStore.set(key, current + 1);
+    this.pruneExpiredLocalEntries();
+    const now = Date.now();
+    const existing = this.localAttemptsStore.get(key);
+    if (!existing || now > existing.expiresAt) {
+      this.localAttemptsStore.set(key, {
+        count: 1,
+        expiresAt: now + OTP_ATTEMPTS_TTL_SECONDS * 1000,
+      });
+      return;
+    }
+    this.localAttemptsStore.set(key, {
+      count: existing.count + 1,
+      expiresAt: existing.expiresAt,
+    });
   }
 }

@@ -1,5 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsNotEmpty, IsOptional, IsString, Length, Matches } from 'class-validator';
+import { IsIn, IsNotEmpty, IsOptional, IsString, Length, Matches } from 'class-validator';
+import { MobileAccountType, UserRole } from '@yourmart/shared-types';
+import { ALLOWED_MOBILE_ACCOUNT_TYPES } from './send-otp.dto';
 
 export class VerifyOtpDto {
   @ApiProperty({
@@ -24,6 +26,18 @@ export class VerifyOtpDto {
   otp!: string;
 
   @ApiPropertyOptional({
+    description: 'Target account workspace type (ADMIN is disallowed on mobile OTP routes)',
+    enum: ALLOWED_MOBILE_ACCOUNT_TYPES,
+    default: UserRole.CUSTOMER,
+    example: UserRole.CUSTOMER,
+  })
+  @IsOptional()
+  @IsIn(ALLOWED_MOBILE_ACCOUNT_TYPES, {
+    message: 'accountType must be one of CUSTOMER, VENDOR, or DELIVERY_PARTNER',
+  })
+  accountType: MobileAccountType = UserRole.CUSTOMER;
+
+  @ApiPropertyOptional({
     description: 'FCM push notification token for this device',
     example: 'eK8a...f9z',
   })
@@ -37,6 +51,8 @@ export class VerifyOtpDto {
     enum: ['ios', 'android', 'web'],
   })
   @IsOptional()
-  @IsString()
+  @IsIn(['ios', 'android', 'web'], {
+    message: 'Platform must be one of ios, android, or web',
+  })
   platform?: 'ios' | 'android' | 'web';
 }
