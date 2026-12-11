@@ -67,6 +67,11 @@ export default function SubscriptionsAdminPage() {
 
     const durationDays = prompt('Enter duration in days (e.g. 30):', '30');
     if (!durationDays) return;
+    const parsedDays = Number(durationDays.trim());
+    if (!Number.isInteger(parsedDays) || parsedDays < 1 || parsedDays > 365) {
+      alert('Duration must be a whole number between 1 and 365 days.');
+      return;
+    }
 
     try {
       await fetchWithAuth('/admin/subscriptions/complimentary', {
@@ -74,7 +79,7 @@ export default function SubscriptionsAdminPage() {
         body: JSON.stringify({
           vendorId: vendorId.trim(),
           planId: planId.trim(),
-          durationDays: Number(durationDays),
+          durationDays: parsedDays,
           reason: 'Admin promotional grant',
         }),
       });

@@ -48,6 +48,7 @@ export class ApiError extends Error {
 }
 
 let activeRefreshPromise: Promise<boolean> | null = null;
+let redirectingToLogin = false;
 
 async function attemptAdminRefresh(): Promise<boolean> {
   if (activeRefreshPromise) {
@@ -73,13 +74,19 @@ async function attemptAdminRefresh(): Promise<boolean> {
 }
 
 function redirectToLogin(): void {
-  if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
+  if (
+    typeof window !== 'undefined' &&
+    !redirectingToLogin &&
+    !window.location.pathname.startsWith('/login')
+  ) {
+    redirectingToLogin = true;
     const nextPath = `${window.location.pathname}${window.location.search}`;
-    const loginUrl =
-      nextPath && nextPath !== '/'
-        ? `/login?next=${encodeURIComponent(nextPath)}`
-        : '/login';
-    window.location.assign(loginUrl);
+    const params = new URLSearchParams();
+    params.set('expired', '1');
+    if (nextPath && nextPath !== '/') {
+      params.set('next', nextPath);
+    }
+    window.location.assign(`/login?${params.toString()}`);
   }
 }
 
@@ -123,10 +130,10 @@ export async function fetchWithAuth<T>(
   options: RequestInit = {},
   allowRefreshRetry = true,
 ): Promise<T> {
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    ...(options.headers as Record<string, string> | undefined),
-  };
+  const headers = new Headers(options.headers);
+  if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
+    headers.set('Content-Type', 'application/json');
+  }
 
   const url = `${API_BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
 

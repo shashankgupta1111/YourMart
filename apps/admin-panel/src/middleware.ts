@@ -23,6 +23,12 @@ export function middleware(request: NextRequest) {
   );
 
   if (pathname === '/login') {
+    if (request.nextUrl.searchParams.get('expired') === '1') {
+      const response = NextResponse.next();
+      response.cookies.delete(ACCESS_COOKIE_NAME);
+      response.cookies.delete(REFRESH_COOKIE_NAME);
+      return response;
+    }
     if (hasAuthCookie) {
       return NextResponse.redirect(new URL('/', request.url));
     }

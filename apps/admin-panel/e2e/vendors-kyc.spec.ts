@@ -34,13 +34,13 @@ test.describe('Admin Vendor KYC Verification E2E', () => {
     await page.goto('/vendors');
 
     await expect(page.locator('h1')).toContainText('Vendor Onboarding & KYC Reviews');
-    await expect(page.getByText('Business / Owner')).toBeVisible();
-    await expect(page.getByText('Tax & PAN')).toBeVisible();
-    await expect(page.getByText('Status')).toBeVisible();
-    await expect(page.getByText('Documents')).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Business / Owner' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Tax & PAN' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Status' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Documents' })).toBeVisible();
 
     await expect(page.getByText('Royal Fruits & Veggies LLP')).toBeVisible();
-    await expect(page.getByText('PENDING')).toBeVisible();
+    await expect(page.locator('tbody').getByText('PENDING', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: /Approve/i })).toBeVisible();
     await expect(page.getByRole('button', { name: /Reject/i })).toBeVisible();
   });
