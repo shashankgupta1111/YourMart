@@ -19,11 +19,8 @@ import {
 import { colors, radii, spacing, theme, typography } from '../../../theme';
 import { useCustomerCartStore } from '../../../stores/customer/cartStore';
 import {
-  useAddCartItemMutation,
   useCartQuery,
-  useRemoveCartItemMutation,
   useShopProductsQuery,
-  useUpdateCartItemMutation,
 } from '../hooks/useCustomerQueries';
 import { extractCustomerErrorMessage, ShopProductListing } from '../api/customerApi';
 import { CustomerFeatureStackParamList } from '../types';
@@ -48,9 +45,12 @@ export function ShopScreen({ route, navigation }: ShopScreenProps) {
     limit: 50,
   });
 
-  const addCartItem = useAddCartItemMutation();
-  const updateCartItem = useUpdateCartItemMutation();
-  const removeCartItem = useRemoveCartItemMutation();
+  const addLocalItem = useCustomerCartStore((state) => state.addLocalItem);
+  const replaceConflictItem = useCustomerCartStore((state) => state.replaceConflictItem);
+  const updateLocalItemQuantity = useCustomerCartStore(
+    (state) => state.updateLocalItemQuantity,
+  );
+  const removeLocalItem = useCustomerCartStore((state) => state.removeLocalItem);
 
   const cartItems = useCustomerCartStore((state) => state.items);
   const cartItemCount = useCustomerCartStore((state) => state.itemCount);
@@ -62,59 +62,46 @@ export function ShopScreen({ route, navigation }: ShopScreenProps) {
 
   const products = productsQuery.data?.items ?? [];
 
-  const handleAddItem = async (product: ShopProductListing) => {
+  const handleAddItem = (product: ShopProductListing) => {
     setActionError(null);
-    try {
-      await addCartItem.mutateAsync({
+    const availableStock = Math.max(product.inventory?.quantity ?? 0, 0);
+    addLocalItem({
+      shop: {
+        id: product.shop?.id ?? shopId,
+        name: product.shop?.name ?? 'Shop',
+        isOpen: product.shop?.isOpen ?? true,
+        minOrderAmount: 0,
+      },
+      item: {
         shopProductId: product.id,
-        quantity: 1,
-      });
-    } catch (error) {
-      // Single-shop 409 conflicts are handled via pendingConflict banner
-      const conflict = useCustomerCartStore.getState().pendingConflict;
-      if (!conflict) {
-        setActionError(
-          extractCustomerErrorMessage(error, 'Could not add item to basket.'),
-        );
-      }
-    }
+        productName: product.product.name,
+        brand: product.product.brand ?? null,
+        image: product.product.baseImage ?? null,
+        unitPrice: Number(product.price),
+        mrp: product.mrp != null ? Number(product.mrp) : null,
+        availableStock,
+      },
+      quantity: 1,
+    });
   };
 
-  const handleReplaceCartWithConflictItem = async () => {
+  const handleReplaceCartWithConflictItem = () => {
     if (!pendingConflict) return;
     setActionError(null);
-    try {
-      await addCartItem.mutateAsync({
-        shopProductId: pendingConflict.shopProductId,
-        quantity: pendingConflict.quantity,
-        replaceExisting: true,
-      });
-    } catch (error) {
-      setActionError(
-        extractCustomerErrorMessage(error, 'Could not replace basket items.'),
-      );
-    }
+    replaceConflictItem();
   };
 
-  const handleIncrement = async (cartItemId: string, nextQty: number) => {
+  const handleIncrement = (cartItemId: string, nextQty: number) => {
     setActionError(null);
-    try {
-      await updateCartItem.mutateAsync({ cartItemId, quantity: nextQty });
-    } catch (error) {
-      setActionError(extractCustomerErrorMessage(error, 'Could not update quantity.'));
-    }
+    updateLocalItemQuantity(cartItemId, nextQty);
   };
 
-  const handleDecrement = async (cartItemId: string, currentQty: number) => {
+  const handleDecrement = (cartItemId: string, currentQty: number) => {
     setActionError(null);
-    try {
-      if (currentQty <= 1) {
-        await removeCartItem.mutateAsync(cartItemId);
-      } else {
-        await updateCartItem.mutateAsync({ cartItemId, quantity: currentQty - 1 });
-      }
-    } catch (error) {
-      setActionError(extractCustomerErrorMessage(error, 'Could not update quantity.'));
+    if (currentQty <= 1) {
+      removeLocalItem(cartItemId);
+    } else {
+      updateLocalItemQuantity(cartItemId, currentQty - 1);
     }
   };
 

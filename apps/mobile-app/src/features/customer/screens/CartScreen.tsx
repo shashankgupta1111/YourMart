@@ -13,10 +13,9 @@ import { EmptyState, ErrorState, Icon, LoadingState } from '../../../components'
 import { colors, radii, spacing, theme, typography } from '../../../theme';
 import {
   useCartQuery,
-  useClearCartMutation,
-  useRemoveCartItemMutation,
-  useUpdateCartItemMutation,
+  useSyncCartToServerMutation,
 } from '../hooks/useCustomerQueries';
+import { useCustomerCartStore } from '../../../stores/customer/cartStore';
 import { extractCustomerErrorMessage } from '../api/customerApi';
 import { CustomerFeatureStackParamList } from '../types';
 
@@ -28,9 +27,12 @@ export function CartScreen({ navigation }: CartScreenProps) {
   const insets = useSafeAreaInsets();
   const [actionError, setActionError] = useState<string | null>(null);
   const cartQuery = useCartQuery();
-  const updateCartItem = useUpdateCartItemMutation();
-  const removeCartItem = useRemoveCartItemMutation();
-  const clearCart = useClearCartMutation();
+  const syncCartToServer = useSyncCartToServerMutation();
+  const updateLocalItemQuantity = useCustomerCartStore(
+    (state) => state.updateLocalItemQuantity,
+  );
+  const removeLocalItem = useCustomerCartStore((state) => state.removeLocalItem);
+  const clearLocalCart = useCustomerCartStore((state) => state.clearLocalCart);
 
   if (cartQuery.isLoading) {
     return <LoadingState message="Syncing your basket..." />;
@@ -70,34 +72,37 @@ export function CartScreen({ navigation }: CartScreenProps) {
   const canCheckout =
     Boolean(cart.shop?.isOpen ?? true) && !belowMinOrder && !hasOutOfStock;
 
-  const handleQuantityChange = async (cartItemId: string, nextQty: number) => {
+  const handleQuantityChange = (cartItemId: string, nextQty: number) => {
     setActionError(null);
-    try {
-      if (nextQty <= 0) {
-        await removeCartItem.mutateAsync(cartItemId);
-      } else {
-        await updateCartItem.mutateAsync({ cartItemId, quantity: nextQty });
-      }
-    } catch (error) {
-      setActionError(extractCustomerErrorMessage(error, 'Failed to update basket item.'));
+    if (nextQty <= 0) {
+      removeLocalItem(cartItemId);
+    } else {
+      updateLocalItemQuantity(cartItemId, nextQty);
     }
   };
 
-  const handleRemoveItem = async (cartItemId: string) => {
+  const handleRemoveItem = (cartItemId: string) => {
     setActionError(null);
-    try {
-      await removeCartItem.mutateAsync(cartItemId);
-    } catch (error) {
-      setActionError(extractCustomerErrorMessage(error, 'Failed to remove item.'));
-    }
+    removeLocalItem(cartItemId);
   };
 
-  const handleClearCart = async () => {
+  const handleClearCart = () => {
+    setActionError(null);
+    clearLocalCart();
+  };
+
+  const handleProceedToCheckout = async () => {
     setActionError(null);
     try {
-      await clearCart.mutateAsync();
+      await syncCartToServer.mutateAsync();
+      navigation.navigate('Checkout');
     } catch (error) {
-      setActionError(extractCustomerErrorMessage(error, 'Failed to clear basket.'));
+      setActionError(
+        extractCustomerErrorMessage(
+          error,
+          'Could not sync your basket with the store. Please check item availability.',
+        ),
+      );
     }
   };
 
@@ -118,8 +123,8 @@ export function CartScreen({ navigation }: CartScreenProps) {
             </View>
           </View>
           <TouchableOpacity
-            onPress={() => void handleClearCart()}
-            disabled={clearCart.isPending}
+            onPress={handleClearCart}
+            disabled={syncCartToServer.isPending}
             testID="cart-clear-button"
           >
             <Text style={styles.clearText}>Clear</Text>
@@ -218,14 +223,19 @@ export function CartScreen({ navigation }: CartScreenProps) {
         ]}
       >
         <TouchableOpacity
-          style={[styles.checkoutBtn, !canCheckout && styles.checkoutBtnDisabled]}
-          disabled={!canCheckout}
-          onPress={() => navigation.navigate('Checkout')}
+          style={[
+            styles.checkoutBtn,
+            (!canCheckout || syncCartToServer.isPending) && styles.checkoutBtnDisabled,
+          ]}
+          disabled={!canCheckout || syncCartToServer.isPending}
+          onPress={() => void handleProceedToCheckout()}
           activeOpacity={0.9}
           testID="cart-checkout-button"
         >
           <Text style={styles.checkoutBtnText}>
-            Proceed to Checkout · {formatCurrency(cart.subtotal)}
+            {syncCartToServer.isPending
+              ? 'Syncing basket...'
+              : `Proceed to Checkout · ${formatCurrency(cart.subtotal)}`}
           </Text>
         </TouchableOpacity>
       </View>

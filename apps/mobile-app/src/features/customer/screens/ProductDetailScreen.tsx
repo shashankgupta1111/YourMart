@@ -13,10 +13,7 @@ import { formatCurrency } from '@yourmart/shared-utils';
 import { EmptyState, ErrorState, Icon, LoadingState } from '../../../components';
 import { colors, radii, spacing, theme, typography } from '../../../theme';
 import { useCustomerCartStore } from '../../../stores/customer/cartStore';
-import {
-  useAddCartItemMutation,
-  useProductDetailQuery,
-} from '../hooks/useCustomerQueries';
+import { useProductDetailQuery } from '../hooks/useCustomerQueries';
 import { extractCustomerErrorMessage } from '../api/customerApi';
 import { CustomerFeatureStackParamList } from '../types';
 
@@ -33,7 +30,7 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
 
   const productQuery = useProductDetailQuery(productId);
-  const addCartItem = useAddCartItemMutation();
+  const addLocalItem = useCustomerCartStore((state) => state.addLocalItem);
   const pendingConflict = useCustomerCartStore((state) => state.pendingConflict);
   const clearPendingConflict = useCustomerCartStore(
     (state) => state.clearPendingConflict,
@@ -77,22 +74,29 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
   const availableStock = Math.max(item.inventory?.quantity ?? 0, 0);
   const outOfStock = availableStock <= 0;
 
-  const handleAddToBasket = async (replaceExisting = false) => {
+  const handleAddToBasket = (replaceExisting = false) => {
     setFeedbackError(null);
-    try {
-      await addCartItem.mutateAsync({
+    const added = addLocalItem({
+      shop: {
+        id: item.shop?.id ?? item.shopId,
+        name: item.shop?.name ?? 'Active Store',
+        isOpen: item.shop?.isOpen ?? true,
+        minOrderAmount: 0,
+      },
+      item: {
         shopProductId: item.id,
-        quantity,
-        replaceExisting,
-      });
+        productName: item.product.name,
+        brand: item.product.brand ?? null,
+        image: item.product.baseImage ?? null,
+        unitPrice: displayPrice,
+        mrp,
+        availableStock,
+      },
+      quantity,
+      replaceExisting,
+    });
+    if (added) {
       navigation.navigate('Cart');
-    } catch (error) {
-      const conflict = useCustomerCartStore.getState().pendingConflict;
-      if (!conflict) {
-        setFeedbackError(
-          extractCustomerErrorMessage(error, 'Failed to add item to basket.'),
-        );
-      }
     }
   };
 
@@ -238,16 +242,14 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
 
         <TouchableOpacity
           style={[styles.primaryCta, outOfStock && styles.primaryCtaDisabled]}
-          disabled={outOfStock || addCartItem.isPending}
-          onPress={() => void handleAddToBasket(false)}
+          disabled={outOfStock}
+          onPress={() => handleAddToBasket(false)}
           testID="product-add-to-cart-cta"
         >
           <Text style={styles.primaryCtaText}>
             {outOfStock
               ? 'Out of Stock'
-              : addCartItem.isPending
-                ? 'Adding...'
-                : `Add · ${formatCurrency(displayPrice * quantity)}`}
+              : `Add · ${formatCurrency(displayPrice * quantity)}`}
           </Text>
         </TouchableOpacity>
       </View>

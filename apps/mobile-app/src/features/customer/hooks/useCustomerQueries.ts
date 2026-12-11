@@ -115,23 +115,89 @@ export function useCatalogueSearchQuery(query: string, categoryId?: string) {
 }
 
 // ---------------------------------------------------------------------------
-// Cart (Synced with useCustomerCartStore)
+// Cart (Local-First in Phone AsyncStorage; Synced to Server ONLY at Checkout)
 // ---------------------------------------------------------------------------
 
 export function useCartQuery() {
+  const cartId = useCustomerCartStore((state) => state.cartId);
+  const shop = useCustomerCartStore((state) => state.shop);
+  const items = useCustomerCartStore((state) => state.items);
+  const itemCount = useCustomerCartStore((state) => state.itemCount);
+  const subtotal = useCustomerCartStore((state) => state.subtotal);
+  const hydrate = useCustomerCartStore((state) => state.hydrate);
+
+  const data = {
+    cartId,
+    shop,
+    items,
+    itemCount,
+    subtotal,
+  };
+
+  return {
+    data,
+    isLoading: false,
+    isFetching: false,
+    error: null as Error | null,
+    refetch: async () => {
+      await hydrate();
+      return { data: useCustomerCartStore.getState() };
+    },
+  };
+}
+
+export function useSyncCartToServerMutation() {
+  const queryClient = useQueryClient();
   const syncFromServer = useCustomerCartStore((state) => state.syncFromServer);
-  const query = useQuery({
-    queryKey: customerQueryKeys.cart(),
-    queryFn: () => customerApi.getCart(),
+
+  return useMutation({
+    mutationFn: async () => {
+      const localItems = useCustomerCartStore.getState().items;
+      if (localItems.length === 0) {
+        await customerApi.clearCart();
+        return {
+          cartId: null,
+          shop: null,
+          items: [],
+          itemCount: 0,
+          subtotal: 0,
+        };
+      }
+
+      // Replace any stale server cart with the exact local phone basket in one checkout sync
+      const [firstItem, ...restItems] = localItems;
+      if (!firstItem) {
+        await customerApi.clearCart();
+        return {
+          cartId: null,
+          shop: null,
+          items: [],
+          itemCount: 0,
+          subtotal: 0,
+        };
+      }
+
+      await customerApi.clearCart();
+      let latestCart = await customerApi.addCartItem({
+        shopProductId: firstItem.shopProductId,
+        quantity: firstItem.quantity,
+        replaceExisting: true,
+      });
+
+      for (const nextItem of restItems) {
+        latestCart = await customerApi.addCartItem({
+          shopProductId: nextItem.shopProductId,
+          quantity: nextItem.quantity,
+        });
+      }
+
+      return latestCart;
+    },
+    onSuccess: (cart) => {
+      syncFromServer(cart);
+      queryClient.setQueryData(customerQueryKeys.cart(), cart);
+    },
   });
-
-  useEffect(() => {
-    if (query.data) {
-      syncFromServer(query.data);
-    }
-  }, [query.data, syncFromServer]);
-
-  return query;
 }
 
 export function useAddCartItemMutation() {
