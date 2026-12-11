@@ -1,0 +1,74 @@
+import React, { ReactNode } from 'react';
+
+interface MockComponentProps {
+  children?: ReactNode;
+  [key: string]: unknown;
+}
+
+function createMockComponent(name: string) {
+  return function MockComponent(props: MockComponentProps) {
+    return React.createElement(name, props, props.children);
+  };
+}
+
+class MockAnimatedValue {
+  private val: number;
+  constructor(initial: number) {
+    this.val = initial;
+  }
+  interpolate(): number {
+    return this.val;
+  }
+}
+
+export const Platform = {
+  OS: 'ios',
+  select<T>(options: { ios?: T; android?: T; default?: T }): T | undefined {
+    return options.ios ?? options.default;
+  },
+};
+
+export const StyleSheet = {
+  absoluteFillObject: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+  },
+  create<T extends Record<string, object>>(styles: T): T {
+    return styles;
+  },
+};
+
+export const Easing = {
+  bezier: () => () => 0,
+  inOut: () => () => 0,
+  out: () => () => 0,
+  quad: () => 0,
+  ease: () => 0,
+};
+
+export const Animated = {
+  Value: MockAnimatedValue,
+  View: createMockComponent('Animated.View'),
+  timing: () => ({ start: (cb?: () => void) => cb?.(), stop: () => undefined }),
+  spring: () => ({ start: (cb?: () => void) => cb?.(), stop: () => undefined }),
+  parallel: () => ({ start: (cb?: () => void) => cb?.(), stop: () => undefined }),
+  sequence: () => ({ start: (cb?: () => void) => cb?.(), stop: () => undefined }),
+  loop: () => ({ start: () => undefined, stop: () => undefined }),
+  multiply: () => 1,
+};
+
+export const View = createMockComponent('View');
+export const Text = createMockComponent('Text');
+export const TextInput = createMockComponent('TextInput');
+export const TouchableOpacity = createMockComponent('TouchableOpacity');
+export const ScrollView = createMockComponent('ScrollView');
+export const KeyboardAvoidingView = createMockComponent('KeyboardAvoidingView');
+export const ActivityIndicator = createMockComponent('ActivityIndicator');
+export const StatusBar = createMockComponent('StatusBar');
+
+export const AppRegistry = {
+  registerComponent: jest.fn(),
+};
