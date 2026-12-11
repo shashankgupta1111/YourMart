@@ -17,6 +17,42 @@ test.describe('Super Admin Auth & Dashboard E2E', () => {
       });
     });
 
+    await page.route('**/api/v1/admin/auth/me', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: { user: MOCK_ADMIN_USER } }),
+      });
+    });
+    await page.route('**/api/v1/admin/dashboard', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: {
+            kpi: {
+              totalGmvRupees: 0,
+              todayGmvRupees: 0,
+              totalOrders: 0,
+              todayOrders: 0,
+              totalUsers: 0,
+              customersCount: 0,
+              vendorsCount: 0,
+              pendingVendorsCount: 0,
+              deliveryPartnersCount: 0,
+              onlineDriversCount: 0,
+              totalShops: 0,
+              openShopsCount: 0,
+              totalSubscriptionRevenue: 0,
+            },
+            recentOrders: [],
+            recentAuditLogs: [],
+          },
+        }),
+      });
+    });
+
     await page.goto('/');
     await expect(page).toHaveURL(/\/login/);
     await expect(page.locator('h1')).toContainText('YourMart Admin Console');
@@ -24,6 +60,7 @@ test.describe('Super Admin Auth & Dashboard E2E', () => {
     await page.fill('#admin-email', 'admin@yourmart.com');
     await page.fill('#admin-password', 'Admin@YourMart2026!');
     await page.click('button[type="submit"]');
+    await expect(page).toHaveURL('/');
   });
 
   test('should load executive dashboard and verify KPI metric cards', async ({ context, page }) => {

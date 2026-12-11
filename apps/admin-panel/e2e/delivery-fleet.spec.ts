@@ -34,13 +34,13 @@ test.describe('Admin Delivery Fleet E2E', () => {
     await page.goto('/delivery');
 
     await expect(page.locator('h1')).toContainText('Delivery Fleet Management');
-    await expect(page.getByText('Driver Name & Contact')).toBeVisible();
-    await expect(page.getByText('Vehicle Type')).toBeVisible();
-    await expect(page.getByText('Online Status')).toBeVisible();
-    await expect(page.getByText('KYC Verification')).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Driver Name & Contact' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Vehicle Type' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Online Status' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'KYC Verification' })).toBeVisible();
     await expect(page.getByText('Karthik Raja')).toBeVisible();
     await expect(page.getByText('BIKE')).toBeVisible();
-    await expect(page.getByText('Online')).toBeVisible();
+    await expect(page.locator('tbody').getByText('Online', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: /Approve KYC/i })).toBeVisible();
   });
 });

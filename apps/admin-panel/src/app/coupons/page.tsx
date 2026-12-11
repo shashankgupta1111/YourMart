@@ -44,21 +44,36 @@ export default function CouponsAdminPage() {
 
     const discountType = prompt('Discount type: PERCENTAGE or FIXED:', 'PERCENTAGE');
     if (!discountType) return;
+    const normalizedType = discountType.trim().toUpperCase();
+    if (normalizedType !== 'PERCENTAGE' && normalizedType !== 'FIXED') {
+      alert('Discount type must be PERCENTAGE or FIXED.');
+      return;
+    }
 
     const discountValue = prompt('Discount value (e.g. 20 for 20% or 50 for ₹50):', '20');
     if (!discountValue) return;
+    const parsedDiscountValue = Number(discountValue.trim());
+    if (Number.isNaN(parsedDiscountValue) || parsedDiscountValue < 1) {
+      alert('Discount value must be a valid number >= 1.');
+      return;
+    }
 
     const minOrderValue = prompt('Minimum order value (e.g. 250):', '250');
     if (!minOrderValue) return;
+    const parsedMinOrderValue = Number(minOrderValue.trim());
+    if (Number.isNaN(parsedMinOrderValue) || parsedMinOrderValue < 0) {
+      alert('Minimum order value must be a valid number >= 0.');
+      return;
+    }
 
     try {
       await fetchWithAuth('/admin/coupons', {
         method: 'POST',
         body: JSON.stringify({
           code: code.trim(),
-          discountType: discountType.trim().toUpperCase(),
-          discountValue: Number(discountValue),
-          minOrderValue: Number(minOrderValue),
+          discountType: normalizedType,
+          discountValue: parsedDiscountValue,
+          minOrderValue: parsedMinOrderValue,
           validFrom: new Date().toISOString(),
           validUntil: new Date(Date.now() + 86400000 * 30).toISOString(),
           isActive: true,
