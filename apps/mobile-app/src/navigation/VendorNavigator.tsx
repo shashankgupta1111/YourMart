@@ -1,17 +1,25 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { VerificationStatus } from '@yourmart/shared-types';
+import { ErrorState } from '../components/ErrorState';
 import { Icon } from '../components/Icon';
+import { LoadingState } from '../components/LoadingState';
 import { colors } from '../theme';
 import { VendorStackParamList, VendorTabParamList } from './types';
 import {
-  VendorCataloguePlaceholderScreen,
-  VendorDashboardPlaceholderScreen,
-  VendorLiveOrdersPlaceholderScreen,
-  VendorSettingsPlaceholderScreen,
-  VendorStackPlaceholderScreen,
-  VendorSubscriptionPlaceholderScreen,
-} from '../features/vendor/screens/VendorPlaceholders';
+  getApiErrorMessage,
+  useVendorProfileQuery,
+} from '../features/vendor/hooks/useVendorQueries';
+import { CatalogueScreen } from '../features/vendor/screens/CatalogueScreen';
+import { DashboardScreen } from '../features/vendor/screens/DashboardScreen';
+import { InventoryScreen } from '../features/vendor/screens/InventoryScreen';
+import { KycStatusScreen } from '../features/vendor/screens/KycStatusScreen';
+import { LiveOrdersScreen } from '../features/vendor/screens/LiveOrdersScreen';
+import { OrderDetailScreen } from '../features/vendor/screens/OrderDetailScreen';
+import { ShopSettingsScreen } from '../features/vendor/screens/ShopSettingsScreen';
+import { SubscriptionScreen } from '../features/vendor/screens/SubscriptionScreen';
+import { VendorKycScreen } from '../features/vendor/screens/VendorKycScreen';
 
 const Stack = createNativeStackNavigator<VendorStackParamList>();
 const Tab = createBottomTabNavigator<VendorTabParamList>();
@@ -37,7 +45,7 @@ function VendorTabs() {
     >
       <Tab.Screen
         name="VendorDashboardTab"
-        component={VendorDashboardPlaceholderScreen}
+        component={DashboardScreen}
         options={{
           title: 'Store Dashboard',
           tabBarLabel: 'Dashboard',
@@ -46,7 +54,7 @@ function VendorTabs() {
       />
       <Tab.Screen
         name="VendorOrdersTab"
-        component={VendorLiveOrdersPlaceholderScreen}
+        component={LiveOrdersScreen}
         options={{
           title: 'Live Orders',
           tabBarLabel: 'Orders',
@@ -55,16 +63,16 @@ function VendorTabs() {
       />
       <Tab.Screen
         name="VendorCatalogueTab"
-        component={VendorCataloguePlaceholderScreen}
+        component={CatalogueScreen}
         options={{
-          title: 'Inventory & Stock',
+          title: 'Catalogue',
           tabBarLabel: 'Catalogue',
           tabBarIcon: ({ color }) => <Icon name="package" size={20} color={color} />,
         }}
       />
       <Tab.Screen
         name="VendorSubscriptionTab"
-        component={VendorSubscriptionPlaceholderScreen}
+        component={SubscriptionScreen}
         options={{
           title: 'Billing & Plans',
           tabBarLabel: 'Billing',
@@ -73,7 +81,7 @@ function VendorTabs() {
       />
       <Tab.Screen
         name="VendorSettingsTab"
-        component={VendorSettingsPlaceholderScreen}
+        component={ShopSettingsScreen}
         options={{
           title: 'Store Settings',
           tabBarLabel: 'Settings',
@@ -84,34 +92,64 @@ function VendorTabs() {
   );
 }
 
-function VendorOrderDetailPlaceholder() {
-  return (
-    <VendorStackPlaceholderScreen
-      title="Order Fulfillment"
-      description="Accept, pack, or assign delivery for an individual order."
-    />
-  );
-}
-
-function VendorInventoryPlaceholder() {
-  return (
-    <VendorStackPlaceholderScreen
-      title="Stock Management"
-      description="Update available units and low-stock thresholds."
-    />
-  );
-}
-
-function VendorKycPlaceholder() {
-  return (
-    <VendorStackPlaceholderScreen
-      title="Vendor Onboarding & KYC"
-      description="Submit business registration and FSSAI/GST documents."
-    />
-  );
+function VendorKycRouteScreen() {
+  const profileQuery = useVendorProfileQuery();
+  return <VendorKycScreen existingProfile={profileQuery.data ?? null} />;
 }
 
 export function VendorNavigator() {
+  const profileQuery = useVendorProfileQuery();
+  const [editingKyc, setEditingKyc] = useState(false);
+
+  if (profileQuery.isLoading) {
+    return <LoadingState message="Loading merchant workspace..." />;
+  }
+
+  if (profileQuery.isError) {
+    return (
+      <ErrorState
+        title="Unable to load vendor profile"
+        message={getApiErrorMessage(profileQuery.error)}
+        onRetry={() => {
+          void profileQuery.refetch();
+        }}
+      />
+    );
+  }
+
+  const profile = profileQuery.data ?? null;
+
+  // Onboarding gate: require registration & APPROVED KYC before exposing merchant tabs
+  if (!profile) {
+    return <VendorKycScreen existingProfile={null} />;
+  }
+
+  if (profile.verificationStatus !== VerificationStatus.APPROVED) {
+    if (editingKyc) {
+      return (
+        <VendorKycScreen
+          existingProfile={profile}
+          onSubmitted={() => {
+            setEditingKyc(false);
+          }}
+        />
+      );
+    }
+
+    return (
+      <KycStatusScreen
+        profile={profile}
+        isRefreshing={profileQuery.isFetching}
+        onRefresh={() => {
+          void profileQuery.refetch();
+        }}
+        onEditKyc={() => {
+          setEditingKyc(true);
+        }}
+      />
+    );
+  }
+
   return (
     <Stack.Navigator
       screenOptions={{
@@ -127,17 +165,17 @@ export function VendorNavigator() {
       />
       <Stack.Screen
         name="VendorOrderDetail"
-        component={VendorOrderDetailPlaceholder}
+        component={OrderDetailScreen}
         options={{ title: 'Order Details' }}
       />
       <Stack.Screen
         name="VendorInventory"
-        component={VendorInventoryPlaceholder}
-        options={{ title: 'Inventory' }}
+        component={InventoryScreen}
+        options={{ title: 'Inventory & Stock' }}
       />
       <Stack.Screen
         name="VendorKyc"
-        component={VendorKycPlaceholder}
+        component={VendorKycRouteScreen}
         options={{ title: 'Vendor Verification' }}
       />
     </Stack.Navigator>
