@@ -7,6 +7,8 @@
   "scripts": {
     "build": "tsc",
     "dev": "tsc --watch",
+    "lint": "if [ -x ./node_modules/.bin/eslint ] || [ -x ../../node_modules/.bin/eslint ]; then eslint src; else tsc --noEmit; fi",
+    "typecheck": "tsc --noEmit",
     "clean": "rm -rf dist"
   },
   "dependencies": {

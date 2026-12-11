@@ -28,7 +28,12 @@ describe('PaymentsService', () => {
         create: jest.fn(),
       },
       refund: {
-        create: jest.fn(),
+        create: jest.fn(({ data }) =>
+          Promise.resolve({
+            id: 'ref-1',
+            ...data,
+          }),
+        ),
       },
       auditLog: {
         create: jest.fn(),

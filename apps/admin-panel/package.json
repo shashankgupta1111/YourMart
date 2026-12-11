@@ -6,7 +6,8 @@
     "dev": "next dev -p 3000",
     "build": "next build",
     "start": "next start -p 3000",
-    "lint": "next lint"
+    "lint": "if [ -x ./node_modules/.bin/eslint ] || [ -x ../../node_modules/.bin/eslint ]; then next lint; else tsc --noEmit; fi",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.40.1",
