@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { DeliveryService } from '../delivery.service';
 import { DeliveryStatus, OrderStatus, PaymentMethod, PaymentStatus } from '@yourmart/shared-types';
 
@@ -36,6 +37,7 @@ describe('DeliveryService', () => {
       payment: {
         create: jest.fn(),
       },
+      $queryRaw: jest.fn(),
       $transaction: jest.fn((callback) => {
         if (typeof callback === 'function') {
           return callback(mockPrisma);
@@ -248,6 +250,103 @@ describe('DeliveryService', () => {
       await expect(
         service.markDelivered('user-partner-1', 'del-1', { otp: '000000' }),
       ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('getAvailableJobs', () => {
+    it('should query PostGIS ST_DWithin via $queryRaw when partner has coordinates', async () => {
+      mockPrisma.deliveryPartner.findUnique.mockResolvedValue(verifiedPartner);
+      mockPrisma.$queryRaw.mockResolvedValue([
+        {
+          deliveryId: 'del-1',
+          orderId: 'order-1',
+          orderNumber: 'YM-1001',
+          orderStatus: OrderStatus.READY_FOR_PICKUP,
+          shopName: 'Fresh Greens',
+          shopStreet: '12th Main',
+          shopCity: 'Bangalore',
+          dropCity: 'Bangalore',
+          dropPostalCode: '560038',
+          distanceToShopKm: 1.5,
+          itemCount: 3,
+          createdAt: new Date('2026-01-01T00:00:00Z'),
+        },
+      ]);
+
+      const jobs = await service.getAvailableJobs('user-partner-1');
+
+      expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1);
+      const sqlArg = mockPrisma.$queryRaw.mock.calls[0][0] as Prisma.Sql;
+      expect(sqlArg.strings.join(' ')).toContain('ST_DWithin');
+      expect(sqlArg.strings.join(' ')).toContain('ST_Distance');
+      expect(jobs).toEqual([
+        expect.objectContaining({
+          deliveryId: 'del-1',
+          orderNumber: 'YM-1001',
+          dropArea: 'Bangalore, 560038',
+          distanceToShopKm: 1.5,
+          estimatedPayout: 50,
+          itemCount: 3,
+        }),
+      ]);
+      expect(mockPrisma.delivery.findMany).not.toHaveBeenCalled();
+    });
+
+    it('should fallback to Prisma findMany when partner has no GPS coordinates', async () => {
+      mockPrisma.deliveryPartner.findUnique.mockResolvedValue({
+        ...verifiedPartner,
+        currentLat: null,
+        currentLng: null,
+      });
+      mockPrisma.delivery.findMany.mockResolvedValue([
+        {
+          id: 'del-2',
+          orderId: 'order-2',
+          createdAt: new Date('2026-01-01T00:00:00Z'),
+          order: {
+            orderNumber: 'YM-1002',
+            status: OrderStatus.ACCEPTED,
+            shop: { id: 'shop-1', name: 'Fresh Greens', street: '12th Main', city: 'Bangalore' },
+            address: { city: 'Bangalore', postalCode: '560038' },
+            items: [{ quantity: 2 }, { quantity: 1 }],
+          },
+        },
+      ]);
+
+      const jobs = await service.getAvailableJobs('user-partner-1');
+
+      expect(mockPrisma.$queryRaw).not.toHaveBeenCalled();
+      expect(jobs).toHaveLength(1);
+      expect(jobs[0]).toMatchObject({
+        distanceToShopKm: 0,
+        estimatedPayout: 35,
+        itemCount: 3,
+      });
+    });
+  });
+
+  describe('findNearbyOnlinePartners', () => {
+    it('should query verified online partners using PostGIS ST_DWithin', async () => {
+      mockPrisma.$queryRaw.mockResolvedValue([
+        {
+          id: 'partner-1',
+          userId: 'user-partner-1',
+          vehicleType: 'BIKE',
+          currentLat: 12.9716,
+          currentLng: 77.5946,
+          distanceKm: 0.9,
+        },
+      ]);
+
+      const partners = await service.findNearbyOnlinePartners(12.9716, 77.5946, 5, 10);
+
+      expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1);
+      const sqlArg = mockPrisma.$queryRaw.mock.calls[0][0] as Prisma.Sql;
+      expect(sqlArg.strings.join(' ')).toContain('ST_DWithin');
+      expect(sqlArg.values).toContain(5000);
+      expect(sqlArg.values).toContain(10);
+      expect(partners).toHaveLength(1);
+      expect(partners[0]?.distanceKm).toBe(0.9);
     });
   });
 

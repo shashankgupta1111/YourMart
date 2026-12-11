@@ -95,8 +95,8 @@ enum SubscriptionStatus {
 // -----------------------------------------------------------------------------
 model User {
   id              String         @id @default(uuid()) @db.Uuid
-  phone           String         @unique @db.VarChar(15)
-  email           String?        @unique @db.VarChar(255)
+  phone           String         @db.VarChar(15)
+  email           String?        @db.VarChar(255)
   passwordHash    String?        @map("password_hash") @db.VarChar(255)
   name            String?        @db.VarChar(255)
   role            UserRole       @default(CUSTOMER)
@@ -114,8 +114,12 @@ model User {
   reviews         Review[]
   refreshTokens   RefreshToken[]
   deviceTokens    DeviceToken[]
+  notifications   Notification[]
   auditLogs       AuditLog[]     @relation("ActorAuditLogs")
 
+  @@unique([phone, role], map: "users_phone_role_key")
+  @@unique([email, role], map: "users_email_role_key")
+  @@index([phone])
   @@map("users")
 }
 
@@ -161,29 +165,52 @@ model RolePermission {
 }
 
 model RefreshToken {
-  id        String   @id @default(uuid()) @db.Uuid
-  userId    String   @map("user_id") @db.Uuid
-  tokenHash String   @map("token_hash") @db.VarChar(255)
-  isRevoked Boolean  @default(false) @map("is_revoked")
-  expiresAt DateTime @map("expires_at") @db.Timestamptz
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  accountType UserRole @default(CUSTOMER) @map("account_type")
+  deviceId    String?  @map("device_id") @db.VarChar(128)
+  tokenHash   String   @map("token_hash") @db.VarChar(255)
+  isRevoked   Boolean  @default(false) @map("is_revoked")
+  expiresAt   DateTime @map("expires_at") @db.Timestamptz
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([userId, accountType])
   @@map("refresh_tokens")
 }
 
 model DeviceToken {
   id          String   @id @default(uuid()) @db.Uuid
   userId      String   @map("user_id") @db.Uuid
-  deviceToken String   @unique @map("device_token") @db.VarChar(512)
+  accountType UserRole @default(CUSTOMER) @map("account_type")
+  deviceToken String   @map("device_token") @db.VarChar(512)
   platform    String   @db.VarChar(20) // 'ios', 'android', 'web'
   isActive    Boolean  @default(true) @map("is_active")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@unique([userId, deviceToken], map: "device_tokens_user_device_key")
   @@index([userId])
+  @@index([userId, accountType])
   @@map("device_tokens")
+}
+
+model Notification {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  accountType UserRole  @map("account_type")
+  title       String    @db.VarChar(255)
+  body        String    @db.Text
+  type        String    @db.VarChar(100)
+  data        Json?
+  isRead      Boolean   @default(false) @map("is_read")
+  readAt      DateTime? @map("read_at") @db.Timestamptz
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, accountType, isRead])
+  @@map("notifications")
 }
 
 // -----------------------------------------------------------------------------
@@ -303,6 +330,7 @@ model Shop {
   postalCode           String               @map("postal_code") @db.VarChar(20)
   latitude             Decimal              @db.Decimal(10, 8)
   longitude            Decimal              @db.Decimal(11, 8)
+  location             Unsupported("geography(Point, 4326)")?
   deliveryRadiusKm     Decimal              @default(5.0) @map("delivery_radius_km") @db.Decimal(5, 2)
   minOrderAmount       Decimal              @default(0.00) @map("min_order_amount") @db.Decimal(12, 2)
   isOpen               Boolean              @default(true) @map("is_open")
@@ -322,6 +350,7 @@ model Shop {
   @@index([vendorId])
   @@index([categoryId])
   @@index([isOpen, isVerified])
+  @@index([location], type: Gist, map: "shops_location_gix")
   @@map("shops")
 }
 
@@ -473,10 +502,12 @@ model Order {
   packagingFee    Decimal              @default(0.00) @map("packaging_fee") @db.Decimal(12, 2)
   taxAmount       Decimal              @default(0.00) @map("tax_amount") @db.Decimal(12, 2)
   discountAmount  Decimal              @default(0.00) @map("discount_amount") @db.Decimal(12, 2)
-  totalAmount     Decimal              @map("total_amount") @db.Decimal(12, 2)
-  customerNotes   String?              @map("customer_notes") @db.Text
-  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt       DateTime             @updatedAt @map("updated_at") @db.Timestamptz
+  totalAmount          Decimal              @map("total_amount") @db.Decimal(12, 2)
+  customerNotes        String?              @map("customer_notes") @db.Text
+  inventoryCommittedAt DateTime?            @map("inventory_committed_at") @db.Timestamptz
+  reservationExpiresAt DateTime?            @map("reservation_expires_at") @db.Timestamptz
+  createdAt            DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime             @updatedAt @map("updated_at") @db.Timestamptz
 
   user            User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
   shop            Shop                 @relation(fields: [shopId], references: [id], onDelete: Restrict)
@@ -543,13 +574,14 @@ model Payment {
 }
 
 model Refund {
-  id        String        @id @default(uuid()) @db.Uuid
-  paymentId String        @map("payment_id") @db.Uuid
-  amount    Decimal       @db.Decimal(12, 2)
-  reason    String?       @db.VarChar(255)
-  status    PaymentStatus @default(PENDING)
-  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz
-  payment   Payment       @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  id               String        @id @default(uuid()) @db.Uuid
+  paymentId        String        @map("payment_id") @db.Uuid
+  razorpayRefundId String?       @unique @map("razorpay_refund_id") @db.VarChar(100)
+  amount           Decimal       @db.Decimal(12, 2)
+  reason           String?       @db.VarChar(255)
+  status           PaymentStatus @default(PENDING)
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  payment          Payment       @relation(fields: [paymentId], references: [id], onDelete: Restrict)
 
   @@map("refunds")
 }
@@ -575,10 +607,12 @@ model DeliveryPartner {
   isVerified     Boolean              @default(false) @map("is_verified")
   currentLat     Decimal?             @map("current_lat") @db.Decimal(10, 8)
   currentLng     Decimal?             @map("current_lng") @db.Decimal(11, 8)
+  location       Unsupported("geography(Point, 4326)")?
   lastLocationAt DateTime?            @map("last_location_at") @db.Timestamptz
   user           User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   assignments    DeliveryAssignment[]
 
+  @@index([location], type: Gist, map: "delivery_partners_location_gix")
   @@map("delivery_partners")
 }
 

@@ -27,7 +27,12 @@ async function main() {
   // 2. Seed Super Admin User
   console.log('  -> Seeding Super Admin user...');
   const adminUser = await prisma.user.upsert({
-    where: { phone: '+919999999999' },
+    where: {
+      phone_role: {
+        phone: '+919999999999',
+        role: UserRole.ADMIN,
+      },
+    },
     update: {},
     create: {
       phone: '+919999999999',
@@ -174,7 +179,12 @@ async function main() {
   // 7. Seed Pilot Vendor User & Profile
   console.log('  -> Seeding Pilot Merchant Profile...');
   const vendorUser = await prisma.user.upsert({
-    where: { phone: '+919845011223' },
+    where: {
+      phone_role: {
+        phone: '+919845011223',
+        role: UserRole.VENDOR,
+      },
+    },
     update: {},
     create: {
       phone: '+919845011223',
@@ -349,7 +359,12 @@ async function main() {
   // 10. Seed Customer User & Delivery Address
   console.log('  -> Seeding Pilot Customer Profile & Address...');
   const customerUser = await prisma.user.upsert({
-    where: { phone: '+919876543210' },
+    where: {
+      phone_role: {
+        phone: '+919876543210',
+        role: UserRole.CUSTOMER,
+      },
+    },
     update: {},
     create: {
       phone: '+919876543210',
@@ -377,7 +392,12 @@ async function main() {
   // 11. Seed Delivery Partner
   console.log('  -> Seeding Verified Fleet Driver...');
   const driverUser = await prisma.user.upsert({
-    where: { phone: '+919741088990' },
+    where: {
+      phone_role: {
+        phone: '+919741088990',
+        role: UserRole.DELIVERY_PARTNER,
+      },
+    },
     update: {},
     create: {
       phone: '+919741088990',

@@ -4,10 +4,34 @@ import {
   ForbiddenException,
   Logger,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../core/database/prisma.service';
 import { NearbyShopsDto } from './dto/nearby-shops.dto';
 import { CreateAddressDto, UpdateAddressDto } from './dto/create-address.dto';
-import { calculateHaversineDistanceKm } from '@yourmart/shared-utils';
+
+export type ShopWithRelations = Prisma.ShopGetPayload<{
+  include: {
+    category: true;
+    deliverySettings: true;
+    hours: true;
+    _count: { select: { shopProducts: true } };
+  };
+}>;
+
+export interface NearbyShopResult extends ShopWithRelations {
+  distanceKm: number;
+  isDeliverable: boolean;
+}
+
+export interface NearbyShopsQuery extends NearbyShopsDto {
+  page?: number;
+  limit?: number;
+}
+
+interface NearbyShopRawRow {
+  id: string;
+  distanceKm: number;
+}
 
 @Injectable()
 export class CustomerService {
@@ -25,9 +49,15 @@ export class CustomerService {
       orderBy: { sortOrder: 'asc' },
     });
 
-    let nearbyShops: any[] = [];
+    let nearbyShops: NearbyShopResult[] = [];
     if (lat !== undefined && lng !== undefined) {
-      nearbyShops = await this.findNearbyShops({ lat, lng, radiusKm: 10.0 });
+      nearbyShops = await this.findNearbyShops({
+        lat,
+        lng,
+        radiusKm: 10.0,
+        page: 1,
+        limit: 10,
+      });
     }
 
     return {
@@ -38,31 +68,65 @@ export class CustomerService {
 
   /**
    * Discover nearby open, verified shops within their individual delivery radiuses
+   * using PostGIS ST_DWithin + ST_Distance backed by the GIST spatial index.
    */
-  async findNearbyShops(dto: NearbyShopsDto) {
+  async findNearbyShops(dto: NearbyShopsQuery): Promise<NearbyShopResult[]> {
     const userLat = Number(dto.lat);
     const userLng = Number(dto.lng);
-    const searchRadius = Number(dto.radiusKm) || 10.0;
+    const searchRadiusKm = Number(dto.radiusKm) || 10.0;
+    const searchRadiusMeters = searchRadiusKm * 1000;
+    const page = Math.max(1, Math.floor(Number(dto.page) || 1));
+    const limit = Math.min(50, Math.max(1, Math.floor(Number(dto.limit) || 20)));
+    const offset = (page - 1) * limit;
 
-    // Fetch candidate shops (verified and open)
-    const where: any = {
-      isVerified: true,
-      isOpen: true,
-    };
+    const categoryFilter = dto.categoryId
+      ? Prisma.sql`AND s.category_id = ${dto.categoryId}::uuid`
+      : Prisma.empty;
 
-    if (dto.categoryId) {
-      where.categoryId = dto.categoryId;
-    }
+    const trimmedSearch = dto.search?.trim();
+    const searchPattern = trimmedSearch ? `%${trimmedSearch}%` : null;
+    const searchFilter = searchPattern
+      ? Prisma.sql`AND (s.name ILIKE ${searchPattern} OR COALESCE(s.description, '') ILIKE ${searchPattern})`
+      : Prisma.empty;
 
-    if (dto.search) {
-      where.OR = [
-        { name: { contains: dto.search, mode: 'insensitive' } },
-        { description: { contains: dto.search, mode: 'insensitive' } },
-      ];
+    const rows = await this.prisma.$queryRaw<NearbyShopRawRow[]>(Prisma.sql`
+      SELECT
+        s.id,
+        ROUND(
+          (
+            ST_Distance(
+              s.location,
+              ST_SetSRID(ST_MakePoint(${userLng}::double precision, ${userLat}::double precision), 4326)::geography
+            ) / 1000.0
+          )::numeric,
+          2
+        )::double precision AS "distanceKm"
+      FROM shops s
+      WHERE s.is_verified = true
+        AND s.is_open = true
+        AND s.location IS NOT NULL
+        AND ST_DWithin(
+          s.location,
+          ST_SetSRID(ST_MakePoint(${userLng}::double precision, ${userLat}::double precision), 4326)::geography,
+          ${searchRadiusMeters}::double precision
+        )
+        AND ST_DWithin(
+          s.location,
+          ST_SetSRID(ST_MakePoint(${userLng}::double precision, ${userLat}::double precision), 4326)::geography,
+          (s.delivery_radius_km::double precision * 1000.0)
+        )
+        ${categoryFilter}
+        ${searchFilter}
+      ORDER BY "distanceKm" ASC, s.id ASC
+      LIMIT ${limit} OFFSET ${offset}
+    `);
+
+    if (rows.length === 0) {
+      return [];
     }
 
     const shops = await this.prisma.shop.findMany({
-      where,
+      where: { id: { in: rows.map((row) => row.id) } },
       include: {
         category: true,
         deliverySettings: true,
@@ -71,24 +135,24 @@ export class CustomerService {
       },
     });
 
-    // Compute distance and filter within delivery radius
-    const nearby = shops
-      .map((shop) => {
-        const shopLat = Number(shop.latitude);
-        const shopLng = Number(shop.longitude);
-        const distanceKm = calculateHaversineDistanceKm(userLat, userLng, shopLat, shopLng);
-        const deliveryRadius = Number(shop.deliveryRadiusKm);
+    const shopMap = new Map<string, ShopWithRelations>(
+      shops.map((shop) => [shop.id, shop]),
+    );
 
-        return {
-          ...shop,
-          distanceKm,
-          isDeliverable: distanceKm <= deliveryRadius,
-        };
-      })
-      .filter((shop) => shop.distanceKm <= searchRadius && shop.isDeliverable)
-      .sort((a, b) => a.distanceKm - b.distanceKm);
+    const results: NearbyShopResult[] = [];
+    for (const row of rows) {
+      const shop = shopMap.get(row.id);
+      if (!shop) {
+        continue;
+      }
+      results.push({
+        ...shop,
+        distanceKm: Number(row.distanceKm),
+        isDeliverable: true,
+      });
+    }
 
-    return nearby;
+    return results;
   }
 
   // ---------------------------------------------------------------------------
