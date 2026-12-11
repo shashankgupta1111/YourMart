@@ -72,3 +72,5 @@ export const StatusBar = createMockComponent('StatusBar');
 export const AppRegistry = {
   registerComponent: jest.fn(),
 };
+
+export const NativeModules: Record<string, unknown> = {};

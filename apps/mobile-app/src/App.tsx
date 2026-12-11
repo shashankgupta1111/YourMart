@@ -3,6 +3,7 @@ import { StatusBar } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryProvider } from './app/providers/QueryProvider';
+import { RealtimeProvider } from './app/providers/RealtimeProvider';
 import { RootNavigator } from './navigation/RootNavigator';
 import { createLinkingConfig, UnifiedRootParamList } from './navigation/linking';
 import { useSessionRegistryStore } from './stores/sessionRegistryStore';
@@ -17,13 +18,15 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <QueryProvider>
-        <NavigationContainer<UnifiedRootParamList>
-          key={activeAccountType ?? 'SELECTOR'}
-          linking={linking}
-        >
-          <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
-          <RootNavigator />
-        </NavigationContainer>
+        <RealtimeProvider>
+          <NavigationContainer<UnifiedRootParamList>
+            key={activeAccountType ?? 'SELECTOR'}
+            linking={linking}
+          >
+            <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
+            <RootNavigator />
+          </NavigationContainer>
+        </RealtimeProvider>
       </QueryProvider>
     </SafeAreaProvider>
   );

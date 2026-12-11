@@ -105,6 +105,7 @@ export function createLinkingConfig(
           VendorOrderDetail: 'vendor/orders/:orderId',
           VendorInventory: 'vendor/inventory',
           VendorKyc: 'vendor/kyc',
+          VendorNotifications: 'vendor/notifications',
         },
       },
     };
@@ -127,6 +128,7 @@ export function createLinkingConfig(
           DeliveryJobDetail: 'delivery/jobs/:jobId',
           DeliveryHistory: 'delivery/history',
           DeliveryKyc: 'delivery/kyc',
+          DeliveryNotifications: 'delivery/notifications',
         },
       },
     };

@@ -8,11 +8,17 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { SubscriptionStatus } from '@yourmart/shared-types';
+import { SubscriptionStatus, UserRole } from '@yourmart/shared-types';
 import { formatCurrency } from '@yourmart/shared-utils';
 import { EmptyState } from '../../../components/EmptyState';
 import { ErrorState } from '../../../components/ErrorState';
 import { LoadingState } from '../../../components/LoadingState';
+import {
+  isRazorpayBridgeAvailable,
+  isRazorpayCheckoutError,
+  openRazorpayCheckout,
+} from '../../../services/razorpay';
+import { useSessionRegistryStore } from '../../../stores/sessionRegistryStore';
 import { colors, radii, spacing } from '../../../theme';
 import {
   BillingCycle,
@@ -40,6 +46,9 @@ export function SubscriptionScreen() {
   const [razorpaySignature, setRazorpaySignature] = useState('');
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [feedbackSuccess, setFeedbackSuccess] = useState<string | null>(null);
+  const [isNativeCheckoutOpen, setIsNativeCheckoutOpen] = useState(false);
+
+  const vendorSession = useSessionRegistryStore((state) => state.sessions[UserRole.VENDOR]);
 
   const plansQuery = useSubscriptionPlansQuery();
   const currentSubQuery = useCurrentSubscriptionQuery();
@@ -52,6 +61,60 @@ export function SubscriptionScreen() {
 
   const isLoading = plansQuery.isLoading || currentSubQuery.isLoading;
 
+  async function launchNativeSubscriptionCheckout(
+    checkout: SubscriptionCheckoutResponse,
+    planLabel?: string,
+  ) {
+    if (!checkout.keyId || !isRazorpayBridgeAvailable()) {
+      setFeedbackSuccess(
+        `Razorpay order ${checkout.razorpayOrderId} created. Complete verification below.`,
+      );
+      return;
+    }
+
+    setIsNativeCheckoutOpen(true);
+    setFeedbackError(null);
+    try {
+      const result = await openRazorpayCheckout({
+        key: checkout.keyId,
+        amount: checkout.amountPaise,
+        currency: checkout.currency || 'INR',
+        order_id: checkout.razorpayOrderId,
+        name: 'YourMart Merchant',
+        description: `${planLabel ?? checkout.planName ?? 'Vendor Subscription'} (${billingCycle})`,
+        prefill: {
+          name: vendorSession?.user.name ?? undefined,
+          contact: vendorSession?.user.phone ?? undefined,
+          email: vendorSession?.user.email ?? undefined,
+        },
+        theme: { color: colors.brand[600] },
+      });
+
+      await verifyMutation.mutateAsync({
+        subscriptionId: checkout.subscriptionId,
+        razorpayOrderId: result.razorpay_order_id,
+        razorpayPaymentId: result.razorpay_payment_id,
+        razorpaySignature: result.razorpay_signature,
+      });
+      setPendingCheckout(null);
+      setRazorpayPaymentId('');
+      setRazorpaySignature('');
+      setFeedbackSuccess('Subscription payment verified and plan activated.');
+    } catch (error: unknown) {
+      if (isRazorpayCheckoutError(error) && error.code === 'NATIVE_BRIDGE_UNAVAILABLE') {
+        setFeedbackSuccess(
+          `Razorpay order ${checkout.razorpayOrderId} created. Complete verification below.`,
+        );
+        return;
+      }
+      setFeedbackError(
+        getApiErrorMessage(error, 'Subscription payment was not completed. Please retry.'),
+      );
+    } finally {
+      setIsNativeCheckoutOpen(false);
+    }
+  }
+
   async function handleStartCheckout(plan: SubscriptionPlanItem) {
     setFeedbackError(null);
     setFeedbackSuccess(null);
@@ -61,7 +124,7 @@ export function SubscriptionScreen() {
         billingCycle,
       });
       setPendingCheckout(checkout);
-      setFeedbackSuccess(`Razorpay order ${checkout.razorpayOrderId} created. Complete verification below.`);
+      await launchNativeSubscriptionCheckout(checkout, plan.name);
     } catch (error: unknown) {
       setFeedbackError(getApiErrorMessage(error, 'Unable to initiate subscription checkout.'));
     }
@@ -206,6 +269,20 @@ export function SubscriptionScreen() {
             Order: {pendingCheckout.razorpayOrderId} • Amount:{' '}
             {formatCurrency(pendingCheckout.amountPaise / 100)}
           </Text>
+          {pendingCheckout.keyId ? (
+            <TouchableOpacity
+              style={[styles.primaryBtn, { marginBottom: spacing.sm }]}
+              onPress={() => {
+                void launchNativeSubscriptionCheckout(pendingCheckout);
+              }}
+              disabled={isNativeCheckoutOpen || verifyMutation.isPending}
+              testID="subscription-native-pay-btn"
+            >
+              <Text style={styles.primaryBtnText}>
+                {isNativeCheckoutOpen ? 'Opening Razorpay...' : 'Pay with Razorpay'}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
           <TextInput
             style={styles.input}
             value={razorpayPaymentId}

@@ -48,6 +48,7 @@ export type VendorStackParamList = {
   VendorOrderDetail: { orderId: string };
   VendorInventory: { shopId?: string } | undefined;
   VendorKyc: undefined;
+  VendorNotifications: undefined;
 };
 
 export type DeliveryTabParamList = {
@@ -62,4 +63,5 @@ export type DeliveryStackParamList = {
   DeliveryJobDetail: { jobId: string };
   DeliveryHistory: undefined;
   DeliveryKyc: undefined;
+  DeliveryNotifications: undefined;
 };

@@ -1,6 +1,7 @@
 import React from 'react';
-import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { createNativeStackNavigator, NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { useNavigation } from '@react-navigation/native';
 import { ErrorState, Icon, LoadingState } from '../components';
 import { colors } from '../theme';
 import { DeliveryStackParamList, DeliveryTabParamList } from './types';
@@ -12,14 +13,29 @@ import { PartnerKycScreen } from '../features/delivery/screens/PartnerKycScreen'
 import { KycStatusScreen } from '../features/delivery/screens/KycStatusScreen';
 import { useDeliveryPartnerBootstrapQuery } from '../features/delivery/hooks/useDeliveryQueries';
 import { extractDeliveryErrorMessage } from '../features/delivery/api/deliveryApi';
+import {
+  NotificationBellBadge,
+  NotificationsScreen,
+} from '../features/notifications/NotificationsScreen';
 
 const Stack = createNativeStackNavigator<DeliveryStackParamList>();
 const Tab = createBottomTabNavigator<DeliveryTabParamList>();
+
+function DeliveryHeaderBell() {
+  const navigation = useNavigation<NativeStackNavigationProp<DeliveryStackParamList>>();
+  return (
+    <NotificationBellBadge
+      testID="delivery-header-notifications"
+      onPress={() => navigation.navigate('DeliveryNotifications')}
+    />
+  );
+}
 
 function DeliveryTabs() {
   return (
     <Tab.Navigator
       screenOptions={{
+        headerRight: () => <DeliveryHeaderBell />,
         headerStyle: { backgroundColor: '#ffffff' },
         headerTintColor: colors.neutral[900],
         headerTitleStyle: { fontWeight: '700' },
@@ -174,6 +190,11 @@ export function DeliveryNavigator() {
           />
         )}
       </Stack.Screen>
+      <Stack.Screen
+        name="DeliveryNotifications"
+        component={NotificationsScreen}
+        options={{ title: 'Notifications' }}
+      />
     </Stack.Navigator>
   );
 }
