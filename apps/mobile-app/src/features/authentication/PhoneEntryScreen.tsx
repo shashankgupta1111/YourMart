@@ -6,10 +6,12 @@ import {
   TouchableOpacity,
   StyleSheet,
   KeyboardAvoidingView,
+  ScrollView,
   Platform,
   ActivityIndicator,
 } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { UserRole } from '@yourmart/shared-types';
 import { sendOtpSchema } from '@yourmart/validation';
 import { normalizePhoneNumber } from '@yourmart/shared-utils';
 import { Icon } from '../../components/Icon';
@@ -20,7 +22,7 @@ import { extractApiErrorMessage, mobileAuthService } from '../../services/authSe
 type Props = NativeStackScreenProps<AuthStackParamList, 'PhoneEntry'>;
 
 export function PhoneEntryScreen({ navigation, route }: Props) {
-  const { accountType } = route.params;
+  const accountType = route.params?.accountType ?? UserRole.CUSTOMER;
   const meta = WORKSPACE_META[accountType];
 
   const [phoneInput, setPhoneInput] = useState('');
@@ -70,7 +72,10 @@ export function PhoneEntryScreen({ navigation, route }: Props) {
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <View style={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
         <View
           style={[
             styles.roleBanner,
@@ -138,7 +143,7 @@ export function PhoneEntryScreen({ navigation, route }: Props) {
             <Text style={styles.submitText}>Send OTP</Text>
           )}
         </TouchableOpacity>
-      </View>
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 }
@@ -149,7 +154,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
   },
   content: {
-    flex: 1,
+    flexGrow: 1,
     padding: spacing.lg,
     gap: spacing.md,
   },

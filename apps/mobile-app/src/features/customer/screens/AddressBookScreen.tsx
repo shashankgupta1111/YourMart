@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import {
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -151,11 +153,16 @@ export function AddressBookScreen({ navigation }: AddressBookScreenProps) {
   const addresses = addressesQuery.data ?? [];
 
   return (
-    <ScrollView
+    <KeyboardAvoidingView
       style={styles.container}
-      contentContainerStyle={styles.content}
-      testID="address-book-scroll"
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        testID="address-book-scroll"
+      >
       <View style={styles.headerRow}>
         <Text style={styles.title}>Saved Addresses</Text>
         <TouchableOpacity
@@ -352,7 +359,8 @@ export function AddressBookScreen({ navigation }: AddressBookScreenProps) {
           );
         })
       )}
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 

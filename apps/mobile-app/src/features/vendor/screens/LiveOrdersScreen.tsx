@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import {
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -246,8 +248,9 @@ export function LiveOrdersScreen() {
   const orders = ordersQuery.data?.items ?? [];
 
   return (
-    <View
+    <KeyboardAvoidingView
       style={[styles.container, { paddingTop: insets.top > 0 ? insets.top : spacing.sm }]}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       testID="vendor-live-orders-screen"
     >
       <View style={styles.headerRow}>
@@ -314,11 +317,14 @@ export function LiveOrdersScreen() {
           }}
         />
       ) : (
-        <ScrollView contentContainerStyle={styles.listContent}>
+        <ScrollView
+          contentContainerStyle={styles.listContent}
+          keyboardShouldPersistTaps="handled"
+        >
           {orders.map(renderOrderCard)}
         </ScrollView>
       )}
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

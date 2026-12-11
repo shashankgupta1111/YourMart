@@ -131,6 +131,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
       <ScrollView
         style={[styles.container, { paddingTop: insets.top > 0 ? insets.top : spacing.md }]}
         contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
         testID="customer-home-scroll"
       >
         {/* Address Selector Header */}

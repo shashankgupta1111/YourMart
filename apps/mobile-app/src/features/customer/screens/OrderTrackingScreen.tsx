@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -155,11 +157,16 @@ export function OrderTrackingScreen({ route, navigation }: OrderTrackingScreenPr
   };
 
   return (
-    <ScrollView
+    <KeyboardAvoidingView
       style={styles.container}
-      contentContainerStyle={styles.content}
-      testID="order-tracking-scroll"
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        testID="order-tracking-scroll"
+      >
       {/* Top Status Banner */}
       <View
         style={[
@@ -330,7 +337,8 @@ export function OrderTrackingScreen({ route, navigation }: OrderTrackingScreenPr
       >
         <Text style={styles.homeBtnText}>Back to Home</Text>
       </TouchableOpacity>
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 

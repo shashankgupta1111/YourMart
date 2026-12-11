@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import {
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -158,11 +160,16 @@ export function CatalogueScreen() {
   const products = productsQuery.data?.items ?? [];
 
   return (
-    <ScrollView
-      style={[styles.container, { paddingTop: insets.top > 0 ? insets.top : spacing.sm }]}
-      contentContainerStyle={styles.content}
-      testID="vendor-catalogue-screen"
+    <KeyboardAvoidingView
+      style={styles.flex}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
+      <ScrollView
+        style={[styles.container, { paddingTop: insets.top > 0 ? insets.top : spacing.sm }]}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        testID="vendor-catalogue-screen"
+      >
       <View style={styles.headerRow}>
         <Text style={styles.pageTitle}>Catalogue ({productsQuery.data?.total ?? products.length})</Text>
         <View style={styles.headerActions}>
@@ -394,7 +401,8 @@ export function CatalogueScreen() {
           );
         })
       )}
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 

@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatCurrency } from '@yourmart/shared-utils';
 import { EmptyState, ErrorState, Icon, LoadingState } from '../../../components';
 import { colors, radii, spacing, theme, typography } from '../../../theme';
@@ -25,6 +26,7 @@ export interface ProductDetailScreenProps {
 }
 
 export function ProductDetailScreen({ route, navigation }: ProductDetailScreenProps) {
+  const insets = useSafeAreaInsets();
   const productId = route.params?.productId ?? '';
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(1);
@@ -208,7 +210,12 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
       </ScrollView>
 
       {/* Bottom Action Bar */}
-      <View style={styles.footer}>
+      <View
+        style={[
+          styles.footer,
+          { paddingBottom: Math.max(insets.bottom, spacing.md) },
+        ]}
+      >
         <View style={styles.qtyControl}>
           <TouchableOpacity
             style={styles.qtyBtn}

@@ -5,6 +5,7 @@ import { UserRole, VerificationStatus } from '@yourmart/shared-types';
 import { Icon } from '../../../components/Icon';
 import { colors, radii, spacing, typography } from '../../../theme';
 import { useSessionRegistryStore } from '../../../stores/sessionRegistryStore';
+import { mobileAuthService } from '../../../services/authService';
 import { VendorProfile } from '../api/vendorApi';
 
 export interface KycStatusScreenProps {
@@ -22,7 +23,6 @@ export function KycStatusScreen({
 }: KycStatusScreenProps) {
   const insets = useSafeAreaInsets();
   const openAccountSelector = useSessionRegistryStore((s) => s.openAccountSelector);
-  const logout = useSessionRegistryStore((s) => s.logout);
 
   const isRejected = profile.verificationStatus === VerificationStatus.REJECTED;
 
@@ -127,7 +127,7 @@ export function KycStatusScreen({
         <TouchableOpacity
           style={styles.footerLogoutBtn}
           onPress={() => {
-            void logout(UserRole.VENDOR);
+            void mobileAuthService.logoutAccount(UserRole.VENDOR);
           }}
         >
           <Text style={styles.footerLogoutText}>Sign Out Vendor</Text>

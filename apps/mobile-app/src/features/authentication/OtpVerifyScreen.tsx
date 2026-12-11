@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   KeyboardAvoidingView,
+  ScrollView,
   Platform,
   ActivityIndicator,
 } from 'react-native';
@@ -102,7 +103,10 @@ export function OtpVerifyScreen({ route }: Props) {
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <View style={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
         <View
           style={[
             styles.rolePill,
@@ -186,7 +190,7 @@ export function OtpVerifyScreen({ route }: Props) {
             </TouchableOpacity>
           )}
         </View>
-      </View>
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 }
@@ -197,7 +201,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
   },
   content: {
-    flex: 1,
+    flexGrow: 1,
     padding: spacing.lg,
     gap: spacing.md,
   },

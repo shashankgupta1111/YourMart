@@ -132,7 +132,11 @@ export function ShopScreen({ route, navigation }: ShopScreenProps) {
 
   return (
     <View style={styles.screen}>
-      <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
         {/* Search & Stock Filter */}
         <View style={styles.filterRow}>
           <View style={styles.searchBar}>
