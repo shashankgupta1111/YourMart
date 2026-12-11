@@ -1,16 +1,17 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Icon } from '../components/Icon';
+import { ErrorState, Icon, LoadingState } from '../components';
 import { colors } from '../theme';
 import { DeliveryStackParamList, DeliveryTabParamList } from './types';
-import {
-  DeliveryActiveTripPlaceholderScreen,
-  DeliveryEarningsPlaceholderScreen,
-  DeliveryJobsFeedPlaceholderScreen,
-  DeliveryProfilePlaceholderScreen,
-  DeliveryStackPlaceholderScreen,
-} from '../features/delivery/screens/DeliveryPlaceholders';
+import { JobsFeedScreen } from '../features/delivery/screens/JobsFeedScreen';
+import { ActiveTripScreen } from '../features/delivery/screens/ActiveTripScreen';
+import { EarningsScreen } from '../features/delivery/screens/EarningsScreen';
+import { DriverProfileScreen } from '../features/delivery/screens/DriverProfileScreen';
+import { PartnerKycScreen } from '../features/delivery/screens/PartnerKycScreen';
+import { KycStatusScreen } from '../features/delivery/screens/KycStatusScreen';
+import { useDeliveryPartnerBootstrapQuery } from '../features/delivery/hooks/useDeliveryQueries';
+import { extractDeliveryErrorMessage } from '../features/delivery/api/deliveryApi';
 
 const Stack = createNativeStackNavigator<DeliveryStackParamList>();
 const Tab = createBottomTabNavigator<DeliveryTabParamList>();
@@ -39,7 +40,7 @@ function DeliveryTabs() {
     >
       <Tab.Screen
         name="DeliveryJobsTab"
-        component={DeliveryJobsFeedPlaceholderScreen}
+        component={JobsFeedScreen}
         options={{
           title: 'Available Deliveries',
           tabBarLabel: 'Deliveries',
@@ -48,7 +49,7 @@ function DeliveryTabs() {
       />
       <Tab.Screen
         name="DeliveryActiveTripTab"
-        component={DeliveryActiveTripPlaceholderScreen}
+        component={ActiveTripScreen}
         options={{
           title: 'Active Delivery',
           tabBarLabel: 'Active Trip',
@@ -57,7 +58,7 @@ function DeliveryTabs() {
       />
       <Tab.Screen
         name="DeliveryEarningsTab"
-        component={DeliveryEarningsPlaceholderScreen}
+        component={EarningsScreen}
         options={{
           title: 'Partner Earnings',
           tabBarLabel: 'Earnings',
@@ -66,7 +67,7 @@ function DeliveryTabs() {
       />
       <Tab.Screen
         name="DeliveryProfileTab"
-        component={DeliveryProfilePlaceholderScreen}
+        component={DriverProfileScreen}
         options={{
           title: 'Partner Profile',
           tabBarLabel: 'Profile',
@@ -77,34 +78,66 @@ function DeliveryTabs() {
   );
 }
 
-function DeliveryJobDetailPlaceholder() {
-  return (
-    <DeliveryStackPlaceholderScreen
-      title="Delivery Job Details"
-      description="Inspect pickup shop details, drop zone, and claim job."
-    />
-  );
-}
-
-function DeliveryHistoryPlaceholder() {
-  return (
-    <DeliveryStackPlaceholderScreen
-      title="Delivery History"
-      description="Completed trips and handover logs."
-    />
-  );
-}
-
-function DeliveryKycPlaceholder() {
-  return (
-    <DeliveryStackPlaceholderScreen
-      title="Partner KYC"
-      description="Driver license, vehicle registration, and verification status."
-    />
-  );
-}
-
 export function DeliveryNavigator() {
+  const bootstrapQuery = useDeliveryPartnerBootstrapQuery();
+
+  if (bootstrapQuery.isLoading) {
+    return <LoadingState message="Checking delivery partner verification..." />;
+  }
+
+  if (bootstrapQuery.isError) {
+    return (
+      <ErrorState
+        title="Unable to verify partner account"
+        message={extractDeliveryErrorMessage(
+          bootstrapQuery.error,
+          'Could not load your delivery partner status. Please check your connection and try again.',
+        )}
+        onRetry={() => void bootstrapQuery.refetch()}
+      />
+    );
+  }
+
+  const partner = bootstrapQuery.data?.partner ?? null;
+
+  if (!partner) {
+    return (
+      <Stack.Navigator
+        screenOptions={{
+          headerStyle: { backgroundColor: '#ffffff' },
+          headerTintColor: colors.neutral[900],
+          headerTitleStyle: { fontWeight: '700' },
+        }}
+      >
+        <Stack.Screen name="DeliveryKyc" options={{ title: 'Partner Onboarding' }}>
+          {() => <PartnerKycScreen onRegistered={() => void bootstrapQuery.refetch()} />}
+        </Stack.Screen>
+      </Stack.Navigator>
+    );
+  }
+
+  if (!partner.isVerified) {
+    return (
+      <Stack.Navigator
+        screenOptions={{
+          headerStyle: { backgroundColor: '#ffffff' },
+          headerTintColor: colors.neutral[900],
+          headerTitleStyle: { fontWeight: '700' },
+        }}
+      >
+        <Stack.Screen name="DeliveryKyc" options={{ title: 'Verification Pending' }}>
+          {() => (
+            <KycStatusScreen
+              partner={partner}
+              isRefreshing={bootstrapQuery.isFetching}
+              onRefreshStatus={() => void bootstrapQuery.refetch()}
+            />
+          )}
+        </Stack.Screen>
+      </Stack.Navigator>
+    );
+  }
+
   return (
     <Stack.Navigator
       screenOptions={{
@@ -118,21 +151,29 @@ export function DeliveryNavigator() {
         component={DeliveryTabs}
         options={{ headerShown: false }}
       />
-      <Stack.Screen
-        name="DeliveryJobDetail"
-        component={DeliveryJobDetailPlaceholder}
-        options={{ title: 'Job Details' }}
-      />
+      <Stack.Screen name="DeliveryJobDetail" options={{ title: 'Delivery Trip' }}>
+        {({ navigation }) => (
+          <ActiveTripScreen
+            onNavigateToJobs={() =>
+              navigation.navigate('DeliveryTabs', { screen: 'DeliveryJobsTab' })
+            }
+          />
+        )}
+      </Stack.Screen>
       <Stack.Screen
         name="DeliveryHistory"
-        component={DeliveryHistoryPlaceholder}
-        options={{ title: 'Trip History' }}
+        component={EarningsScreen}
+        options={{ title: 'Trip History & Payouts' }}
       />
-      <Stack.Screen
-        name="DeliveryKyc"
-        component={DeliveryKycPlaceholder}
-        options={{ title: 'Partner Verification' }}
-      />
+      <Stack.Screen name="DeliveryKyc" options={{ title: 'Partner Verification' }}>
+        {() => (
+          <KycStatusScreen
+            partner={partner}
+            isRefreshing={bootstrapQuery.isFetching}
+            onRefreshStatus={() => void bootstrapQuery.refetch()}
+          />
+        )}
+      </Stack.Screen>
     </Stack.Navigator>
   );
 }
