@@ -16,6 +16,7 @@ import {
 import { AuthService } from './auth.service';
 import { SendOtpDto } from './dto/send-otp.dto';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
+import { GoogleLoginDto } from './dto/google-login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { RegisterDeviceDto } from './dto/register-device.dto';
 import { AuthResponseDto, UserSummaryDto } from './dto/auth-response.dto';
@@ -28,6 +29,26 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
 @UseGuards(JwtAuthGuard)
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
+
+  @Public()
+  @Get('config')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Retrieve public authentication feature flags and OAuth config' })
+  @ApiResponse({ status: 200, description: 'Public auth feature configuration' })
+  async getAuthConfig() {
+    return await this.authService.getPublicAuthConfig();
+  }
+
+  @Public()
+  @Post('google')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Authenticate mobile user with Google ID token (feature-flagged)' })
+  @ApiResponse({ status: 200, description: 'Authenticated successfully', type: AuthResponseDto })
+  @ApiResponse({ status: 403, description: 'Google login disabled by administrator' })
+  @ApiResponse({ status: 401, description: 'Invalid Google ID token' })
+  async loginWithGoogle(@Body() dto: GoogleLoginDto) {
+    return await this.authService.loginWithGoogle(dto);
+  }
 
   @Public()
   @Post('send-otp')

@@ -94,8 +94,10 @@ function isAuthLifecycleEndpoint(endpoint: string): boolean {
   const normalized = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
   return (
     normalized.startsWith('/admin/auth/login') ||
+    normalized.startsWith('/admin/auth/google') ||
     normalized.startsWith('/admin/auth/refresh') ||
-    normalized.startsWith('/admin/auth/logout')
+    normalized.startsWith('/admin/auth/logout') ||
+    normalized.startsWith('/auth/config')
   );
 }
 
@@ -185,6 +187,54 @@ export async function adminLogout(): Promise<{ loggedOut: boolean }> {
     { method: 'POST' },
     false,
   );
+}
+
+export interface PublicAuthConfig {
+  googleLoginEnabled: boolean;
+  googleClientId: string | null;
+  devGoogleAuthAvailable: boolean;
+}
+
+export interface FeatureFlagRecord {
+  id: string;
+  key: string;
+  name: string;
+  description: string | null;
+  enabled: boolean;
+  updatedById: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export async function getPublicAuthConfig(): Promise<PublicAuthConfig> {
+  return fetchWithAuth<PublicAuthConfig>('/auth/config', { method: 'GET' }, false);
+}
+
+export async function adminGoogleLogin(
+  idToken: string,
+): Promise<{ user: AdminUserProfile }> {
+  return fetchWithAuth<{ user: AdminUserProfile }>(
+    '/admin/auth/google',
+    {
+      method: 'POST',
+      body: JSON.stringify({ idToken }),
+    },
+    false,
+  );
+}
+
+export async function listFeatureFlags(): Promise<FeatureFlagRecord[]> {
+  return fetchWithAuth<FeatureFlagRecord[]>('/admin/feature-flags');
+}
+
+export async function updateFeatureFlag(
+  key: string,
+  enabled: boolean,
+): Promise<FeatureFlagRecord> {
+  return fetchWithAuth<FeatureFlagRecord>(`/admin/feature-flags/${encodeURIComponent(key)}`, {
+    method: 'PUT',
+    body: JSON.stringify({ enabled }),
+  });
 }
 
 export async function adminGetMe(): Promise<{ user: AdminUserProfile }> {

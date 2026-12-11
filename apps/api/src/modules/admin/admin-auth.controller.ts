@@ -23,6 +23,7 @@ import {
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { AdminAuthService } from './admin-auth.service';
 import { AdminLoginDto } from './dto/admin-login.dto';
+import { AdminGoogleLoginDto } from '../auth/dto/google-login.dto';
 
 export const ADMIN_REFRESH_COOKIE_NAME = 'ym_admin_refresh';
 
@@ -45,6 +46,22 @@ export class AdminAuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const result = await this.adminAuthService.login(dto);
+    this.setAuthCookies(res, result.accessToken, result.refreshToken);
+    return { user: result.user };
+  }
+
+  @Public()
+  @Post('google')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Authenticate admin with Google ID token (feature-flagged) and issue httpOnly cookies' })
+  @ApiResponse({ status: 200, description: 'Admin authenticated via Google; httpOnly cookies set' })
+  @ApiResponse({ status: 403, description: 'Google login disabled by administrator' })
+  @ApiResponse({ status: 401, description: 'Invalid Google token or no matching admin account' })
+  async loginWithGoogle(
+    @Body() dto: AdminGoogleLoginDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.adminAuthService.loginWithGoogle(dto);
     this.setAuthCookies(res, result.accessToken, result.refreshToken);
     return { user: result.user };
   }

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -11,15 +11,25 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { UserRole } from '@yourmart/shared-types';
+import { MobileAccountType, UserRole } from '@yourmart/shared-types';
 import { sendOtpSchema } from '@yourmart/validation';
 import { normalizePhoneNumber } from '@yourmart/shared-utils';
 import { Icon } from '../../components/Icon';
 import { WORKSPACE_META, colors, radii, spacing, typography } from '../../theme';
 import { AuthStackParamList } from '../../navigation/types';
-import { extractApiErrorMessage, mobileAuthService } from '../../services/authService';
+import {
+  extractApiErrorMessage,
+  mobileAuthService,
+  PublicAuthConfig,
+} from '../../services/authService';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'PhoneEntry'>;
+
+const DEV_GOOGLE_EMAIL_BY_ROLE: Record<MobileAccountType, string> = {
+  [UserRole.CUSTOMER]: 'priya@gmail.com',
+  [UserRole.VENDOR]: 'manoj@royalfruits.com',
+  [UserRole.DELIVERY_PARTNER]: 'karthik@yourmart.com',
+};
 
 export function PhoneEntryScreen({ navigation, route }: Props) {
   const accountType = route.params?.accountType ?? UserRole.CUSTOMER;
@@ -28,6 +38,66 @@ export function PhoneEntryScreen({ navigation, route }: Props) {
   const [phoneInput, setPhoneInput] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [authConfig, setAuthConfig] = useState<PublicAuthConfig | null>(null);
+  const [googleSubmitting, setGoogleSubmitting] = useState(false);
+  const [showDevGoogle, setShowDevGoogle] = useState(false);
+  const [devGoogleEmail, setDevGoogleEmail] = useState(
+    DEV_GOOGLE_EMAIL_BY_ROLE[accountType] ?? 'priya@gmail.com',
+  );
+
+  useEffect(() => {
+    let active = true;
+    mobileAuthService
+      .getAuthConfig(accountType)
+      .then((cfg) => {
+        if (active) {
+          setAuthConfig(cfg);
+        }
+      })
+      .catch(() => {
+        // Fallback silently to OTP-only login when config cannot be fetched
+      });
+    return () => {
+      active = false;
+    };
+  }, [accountType]);
+
+  const handleGoogleSignIn = async () => {
+    if (!authConfig?.googleLoginEnabled) return;
+    setErrorMessage(null);
+
+    if (authConfig.devGoogleAuthAvailable && !showDevGoogle) {
+      setShowDevGoogle(true);
+      return;
+    }
+
+    if (!authConfig.devGoogleAuthAvailable) {
+      setErrorMessage(
+        'Native Google Sign-In SDK requires GOOGLE_CLIENT_ID native setup on this device.',
+      );
+      return;
+    }
+
+    const cleanedEmail = devGoogleEmail.trim().toLowerCase();
+    if (!cleanedEmail || !cleanedEmail.includes('@')) {
+      setErrorMessage('Please enter a valid Google email address.');
+      return;
+    }
+
+    setGoogleSubmitting(true);
+    try {
+      await mobileAuthService.signInWithGoogle({
+        idToken: `dev-google:${cleanedEmail}`,
+        accountType,
+      });
+    } catch (error: unknown) {
+      setErrorMessage(
+        extractApiErrorMessage(error, 'Google sign-in failed. Please try again.'),
+      );
+    } finally {
+      setGoogleSubmitting(false);
+    }
+  };
 
   const handleSendOtp = async () => {
     const normalized = normalizePhoneNumber(phoneInput.trim());
@@ -133,7 +203,7 @@ export function PhoneEntryScreen({ navigation, route }: Props) {
           onPress={() => {
             void handleSendOtp();
           }}
-          disabled={submitting}
+          disabled={submitting || googleSubmitting}
           activeOpacity={0.85}
           testID="send-otp-button"
         >
@@ -143,6 +213,64 @@ export function PhoneEntryScreen({ navigation, route }: Props) {
             <Text style={styles.submitText}>Send OTP</Text>
           )}
         </TouchableOpacity>
+
+        {authConfig?.googleLoginEnabled ? (
+          <View style={styles.googleSection} testID="google-login-section">
+            <View style={styles.dividerRow}>
+              <View style={styles.dividerLine} />
+              <Text style={styles.dividerText}>OR</Text>
+              <View style={styles.dividerLine} />
+            </View>
+
+            <TouchableOpacity
+              style={[
+                styles.googleButton,
+                googleSubmitting && styles.submitDisabled,
+              ]}
+              onPress={() => {
+                void handleGoogleSignIn();
+              }}
+              disabled={submitting || googleSubmitting}
+              activeOpacity={0.85}
+              testID="google-login-button"
+            >
+              {googleSubmitting ? (
+                <ActivityIndicator color={colors.neutral[800]} />
+              ) : (
+                <Text style={styles.googleButtonText}>Continue with Google</Text>
+              )}
+            </TouchableOpacity>
+
+            {showDevGoogle && authConfig.devGoogleAuthAvailable ? (
+              <View style={styles.devGoogleCard}>
+                <Text style={styles.devGoogleLabel}>
+                  Local Dev Google Email ({accountType})
+                </Text>
+                <TextInput
+                  style={styles.input}
+                  value={devGoogleEmail}
+                  onChangeText={setDevGoogleEmail}
+                  placeholder="user@gmail.com"
+                  placeholderTextColor={colors.neutral[400]}
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                  editable={!googleSubmitting}
+                  testID="dev-google-email-input"
+                />
+                <TouchableOpacity
+                  style={styles.devGoogleConfirmButton}
+                  onPress={() => {
+                    void handleGoogleSignIn();
+                  }}
+                  disabled={googleSubmitting}
+                  testID="dev-google-confirm-button"
+                >
+                  <Text style={styles.submitText}>Sign In with Google</Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -251,5 +379,58 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: typography.fontSize.subheading,
     fontWeight: '700',
+  },
+  googleSection: {
+    marginTop: spacing.sm,
+    gap: spacing.md,
+  },
+  dividerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  dividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: colors.neutral[200],
+  },
+  dividerText: {
+    fontSize: typography.fontSize.caption,
+    fontWeight: '700',
+    color: colors.neutral[400],
+  },
+  googleButton: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: colors.neutral[300],
+    paddingVertical: 14,
+    borderRadius: radii.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  googleButtonText: {
+    color: colors.neutral[900],
+    fontSize: typography.fontSize.subheading,
+    fontWeight: '700',
+  },
+  devGoogleCard: {
+    padding: spacing.md,
+    borderRadius: radii.lg,
+    backgroundColor: colors.neutral[50],
+    borderWidth: 1,
+    borderColor: colors.neutral[200],
+    gap: spacing.sm,
+  },
+  devGoogleLabel: {
+    fontSize: typography.fontSize.caption,
+    fontWeight: '700',
+    color: colors.neutral[700],
+  },
+  devGoogleConfirmButton: {
+    backgroundColor: colors.neutral[900],
+    paddingVertical: 12,
+    borderRadius: radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

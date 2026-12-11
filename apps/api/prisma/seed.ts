@@ -461,6 +461,20 @@ async function main() {
     },
   });
 
+  // 13. Seed Platform Feature Flags
+  console.log('  -> Seeding Platform Feature Flags...');
+  await prisma.featureFlag.upsert({
+    where: { key: 'google_login_enabled' },
+    update: {},
+    create: {
+      key: 'google_login_enabled',
+      name: 'Google Login',
+      description:
+        'Allow users (Admin, Customer, Vendor, Delivery Partner) to sign in with Google OAuth.',
+      enabled: false,
+    },
+  });
+
   console.log('✅ YourMart database seeding completed successfully!');
 }
 

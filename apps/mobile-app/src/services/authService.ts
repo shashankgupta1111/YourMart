@@ -37,7 +37,51 @@ export function getMobilePlatform(): 'ios' | 'android' {
   return Platform.OS === 'ios' ? 'ios' : 'android';
 }
 
+export interface PublicAuthConfig {
+  googleLoginEnabled: boolean;
+  googleClientId: string | null;
+  devGoogleAuthAvailable: boolean;
+}
+
+export interface GoogleSignInInput {
+  idToken: string;
+  accountType: MobileAccountType;
+}
+
 export const mobileAuthService = {
+  async getAuthConfig(accountType: MobileAccountType): Promise<PublicAuthConfig> {
+    const client = getApiClientForAccount(accountType);
+    const response = await client.get<PublicAuthConfig>('/auth/config');
+    return response.data;
+  },
+
+  async signInWithGoogle(input: GoogleSignInInput): Promise<AccountSession> {
+    const accountType = toMobileAccountType(input.accountType);
+    const client = getApiClientForAccount(accountType);
+    const response = await client.post<AuthSessionResponse>('/auth/google', {
+      idToken: input.idToken,
+      accountType,
+      platform: getMobilePlatform(),
+    });
+    const payload = response.data;
+
+    const session: AccountSession = {
+      accountType,
+      accessToken: payload.accessToken,
+      refreshToken: payload.refreshToken,
+      sessionId: payload.sessionId,
+      user: {
+        ...payload.user,
+        accountType: payload.accountType ?? payload.user.accountType ?? accountType,
+      },
+      updatedAt: new Date().toISOString(),
+    };
+
+    await useSessionRegistryStore.getState().setSession(session);
+    client.setTokens(session.accessToken);
+    return session;
+  },
+
   async sendOtp(input: SendOtpRequest): Promise<SendOtpResponse> {
     const parsed = sendOtpSchema.parse(input);
     const accountType = toMobileAccountType(parsed.accountType);

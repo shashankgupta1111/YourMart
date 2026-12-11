@@ -1,15 +1,25 @@
 import {
   Injectable,
+  Optional,
   UnauthorizedException,
   BadRequestException,
+  ForbiddenException,
   Logger,
 } from '@nestjs/common';
+import * as crypto from 'crypto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../core/database/prisma.service';
 import { OtpService } from './otp.service';
 import { TokenService } from './token.service';
+import {
+  FEATURE_FLAG_KEYS,
+  FeatureFlagsService,
+  PublicAuthConfig,
+} from './feature-flags.service';
+import { GoogleAuthService } from './google-auth.service';
 import { SendOtpDto } from './dto/send-otp.dto';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
+import { GoogleLoginDto } from './dto/google-login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { RegisterDeviceDto } from './dto/register-device.dto';
 import { AuthResponseDto, UserSummaryDto } from './dto/auth-response.dto';
@@ -52,7 +62,182 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly otpService: OtpService,
     private readonly tokenService: TokenService,
+    @Optional() private readonly featureFlagsService?: FeatureFlagsService,
+    @Optional() private readonly googleAuthService?: GoogleAuthService,
   ) {}
+
+  async getPublicAuthConfig(): Promise<PublicAuthConfig> {
+    if (!this.featureFlagsService) {
+      return {
+        googleLoginEnabled: false,
+        googleClientId: null,
+        devGoogleAuthAvailable: false,
+      };
+    }
+    return await this.featureFlagsService.getPublicAuthConfig();
+  }
+
+  /**
+   * Authenticate or register a mobile workspace user via Google OAuth ID token.
+   * Controlled by the admin-managed `google_login_enabled` feature flag.
+   */
+  async loginWithGoogle(dto: GoogleLoginDto): Promise<AuthResponseDto> {
+    const enabled = this.featureFlagsService
+      ? await this.featureFlagsService.isEnabled(FEATURE_FLAG_KEYS.GOOGLE_LOGIN_ENABLED)
+      : false;
+
+    if (!enabled) {
+      throw new ForbiddenException(
+        'Google login is currently disabled by the platform administrator.',
+      );
+    }
+
+    if (!this.googleAuthService) {
+      throw new ForbiddenException('Google authentication service is unavailable.');
+    }
+
+    const accountType: UserRole = dto.accountType ?? UserRole.CUSTOMER;
+    if (!MOBILE_SELF_REG_ROLES.has(accountType)) {
+      throw new BadRequestException(
+        'Mobile Google login is only supported for CUSTOMER, VENDOR, and DELIVERY_PARTNER accounts.',
+      );
+    }
+
+    const googleProfile = await this.googleAuthService.verifyIdToken(dto.idToken);
+
+    const userInclude = {
+      vendorProfile: { select: { id: true, verificationStatus: true } },
+      deliveryProfile: { select: { id: true, isVerified: true } },
+      userRoles: {
+        include: {
+          role: {
+            include: {
+              permissions: {
+                include: {
+                  permission: true,
+                },
+              },
+            },
+          },
+        },
+      },
+    } as const;
+
+    let user = await this.prisma.user.findFirst({
+      where: {
+        role: accountType,
+        OR: [{ googleId: googleProfile.googleId }, { email: googleProfile.email }],
+      },
+      include: userInclude,
+    });
+
+    if (!user) {
+      const syntheticPhone = `g_${crypto
+        .createHash('sha256')
+        .update(`${accountType}:${googleProfile.googleId}`)
+        .digest('hex')
+        .slice(0, 13)}`;
+
+      user = await this.prisma.user.create({
+        data: {
+          phone: syntheticPhone,
+          email: googleProfile.email,
+          googleId: googleProfile.googleId,
+          name: googleProfile.name,
+          role: accountType,
+          isActive: true,
+        },
+        include: userInclude,
+      });
+
+      this.logger.log(
+        `[USER REGISTRATION] New ${accountType} created via Google OAuth: ${user.id} (${googleProfile.email})`,
+      );
+    } else if (!user.googleId || (!user.name && googleProfile.name)) {
+      user = await this.prisma.user.update({
+        where: { id: user.id },
+        data: {
+          googleId: user.googleId ?? googleProfile.googleId,
+          name: user.name ?? googleProfile.name,
+        },
+        include: userInclude,
+      });
+    }
+
+    if (!user.isActive) {
+      throw new UnauthorizedException(
+        'Your account has been deactivated. Please contact support.',
+      );
+    }
+
+    const subRoles = user.userRoles.map((ur) => ur.role.name as string);
+    const permissionsSet = new Set<string>();
+    user.userRoles.forEach((ur) => {
+      ur.role.permissions.forEach((rp) => {
+        permissionsSet.add(rp.permission.key);
+      });
+    });
+
+    const userRole = user.role as UserRole;
+    const refreshSession = await this.tokenService.createRefreshSession(user.id, userRole);
+    const sessionId = refreshSession.sessionId || undefined;
+
+    const userPayload: AuthenticatedUser = {
+      sub: user.id,
+      phone: user.phone,
+      role: userRole,
+      accountType: userRole,
+      sessionId,
+      subRoles: subRoles.length > 0 ? subRoles : undefined,
+      vendorId: user.vendorProfile?.id,
+      partnerId: user.deliveryProfile?.id,
+      permissions: Array.from(permissionsSet),
+    };
+
+    const accessToken = this.tokenService.createAccessToken(userPayload);
+
+    await this.prisma.auditLog
+      .create({
+        data: {
+          actorId: user.id,
+          action: 'USER_LOGIN_GOOGLE',
+          entityType: 'USER',
+          entityId: user.id,
+          metadata: {
+            email: googleProfile.email,
+            platform: dto.platform || 'unknown',
+            role: user.role,
+            accountType: userRole,
+            sessionId,
+          },
+        },
+      })
+      .catch(() => null);
+
+    const userSummary: UserSummaryDto = {
+      id: user.id,
+      phone: user.phone,
+      name: user.name,
+      email: user.email,
+      role: userRole,
+      accountType: userRole,
+      sessionId,
+      subRoles: subRoles.length > 0 ? subRoles : undefined,
+      vendorId: user.vendorProfile?.id,
+      partnerId: user.deliveryProfile?.id,
+      permissions: Array.from(permissionsSet),
+      isActive: user.isActive,
+      createdAt: user.createdAt.toISOString(),
+    };
+
+    return {
+      accessToken,
+      refreshToken: refreshSession.refreshToken,
+      accountType: userRole,
+      sessionId,
+      user: userSummary,
+    };
+  }
 
   /**
    * Request OTP code for mobile phone scoped by accountType

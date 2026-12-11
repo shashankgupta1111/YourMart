@@ -10,12 +10,14 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { AdminService } from './admin.service';
+import { FeatureFlagsService } from '../auth/feature-flags.service';
 import {
   AdminQueryOrdersDto,
   AdminQueryUsersDto,
   AssignAdminRolesDto,
   CreateCouponDto,
   ToggleUserStatusDto,
+  UpdateFeatureFlagDto,
 } from './dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -29,7 +31,10 @@ import { UserRole } from '@yourmart/shared-types';
 @Roles(UserRole.ADMIN)
 @ApiBearerAuth()
 export class AdminController {
-  constructor(private readonly adminService: AdminService) {}
+  constructor(
+    private readonly adminService: AdminService,
+    private readonly featureFlagsService: FeatureFlagsService,
+  ) {}
 
   @Get('dashboard')
   @ApiOperation({ summary: 'Get executive dashboard KPIs, GMV, counts, and recent activity' })
@@ -132,5 +137,23 @@ export class AdminController {
     @Body() dto: AssignAdminRolesDto,
   ) {
     return await this.adminService.assignUserRoles(adminId, userId, dto.roleIds);
+  }
+
+  @Get('feature-flags')
+  @ApiOperation({ summary: 'List all platform feature flags (e.g. Google Login toggle)' })
+  @ApiResponse({ status: 200, description: 'Feature flags list' })
+  async listFeatureFlags() {
+    return await this.featureFlagsService.listFlags();
+  }
+
+  @Put('feature-flags/:key')
+  @ApiOperation({ summary: 'Enable or disable a platform feature flag with audit log' })
+  @ApiResponse({ status: 200, description: 'Updated feature flag' })
+  async updateFeatureFlag(
+    @Param('key') key: string,
+    @CurrentUser('sub') adminId: string,
+    @Body() dto: UpdateFeatureFlagDto,
+  ) {
+    return await this.featureFlagsService.updateFlag(adminId, key, dto.enabled);
   }
 }

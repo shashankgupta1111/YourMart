@@ -1,9 +1,21 @@
-import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  Logger,
+  Optional,
+  UnauthorizedException,
+} from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { UserRole } from '@yourmart/shared-types';
 import { PrismaService } from '../../core/database/prisma.service';
 import { TokenService } from '../auth/token.service';
+import {
+  FEATURE_FLAG_KEYS,
+  FeatureFlagsService,
+} from '../auth/feature-flags.service';
+import { GoogleAuthService } from '../auth/google-auth.service';
 import { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
+import { AdminGoogleLoginDto } from '../auth/dto/google-login.dto';
 import { AdminLoginDto } from './dto/admin-login.dto';
 
 export interface AdminUserProfile {
@@ -49,7 +61,106 @@ export class AdminAuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly tokenService: TokenService,
+    @Optional() private readonly featureFlagsService?: FeatureFlagsService,
+    @Optional() private readonly googleAuthService?: GoogleAuthService,
   ) {}
+
+  async loginWithGoogle(dto: AdminGoogleLoginDto): Promise<AdminAuthResult> {
+    const enabled = this.featureFlagsService
+      ? await this.featureFlagsService.isEnabled(FEATURE_FLAG_KEYS.GOOGLE_LOGIN_ENABLED)
+      : false;
+
+    if (!enabled) {
+      throw new ForbiddenException(
+        'Google login is currently disabled by the platform administrator.',
+      );
+    }
+
+    if (!this.googleAuthService) {
+      throw new ForbiddenException('Google authentication service is unavailable.');
+    }
+
+    const googleProfile = await this.googleAuthService.verifyIdToken(dto.idToken);
+
+    const user = (await this.prisma.user.findFirst({
+      where: {
+        role: UserRole.ADMIN,
+        OR: [{ googleId: googleProfile.googleId }, { email: googleProfile.email }],
+      },
+      include: {
+        userRoles: {
+          include: {
+            role: {
+              include: {
+                permissions: {
+                  include: {
+                    permission: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    })) as unknown as AdminUserRecord | null;
+
+    if (!user) {
+      throw new UnauthorizedException(
+        `No admin account found for ${googleProfile.email}. Admin accounts must be provisioned by a Super Admin.`,
+      );
+    }
+
+    if (!user.isActive) {
+      throw new UnauthorizedException('Admin account is suspended or inactive');
+    }
+
+    if ((user.role as UserRole) !== UserRole.ADMIN) {
+      throw new UnauthorizedException('Account does not have admin privileges');
+    }
+
+    await this.prisma.user
+      .update({
+        where: { id: user.id },
+        data: {
+          googleId: googleProfile.googleId,
+          name: user.name ?? googleProfile.name,
+        },
+      })
+      .catch(() => null);
+
+    const profile = this.toAdminProfile(user);
+    const session = await this.tokenService.createRefreshSession(user.id, UserRole.ADMIN);
+
+    const payload: AuthenticatedUser = {
+      sub: user.id,
+      phone: user.phone,
+      role: UserRole.ADMIN,
+      accountType: UserRole.ADMIN,
+      sessionId: session.sessionId,
+      subRoles: profile.subRoles,
+      permissions: profile.permissions,
+    };
+
+    const accessToken = this.tokenService.createAccessToken(payload);
+
+    await this.prisma.auditLog.create({
+      data: {
+        actorId: user.id,
+        action: 'ADMIN_LOGIN_GOOGLE',
+        entityType: 'USER',
+        entityId: user.id,
+        metadata: { email: user.email, subRoles: profile.subRoles },
+      },
+    });
+
+    this.logger.log(`[ADMIN GOOGLE LOGIN] Admin ${user.id} (${user.email}) signed in`);
+
+    return {
+      accessToken,
+      refreshToken: session.refreshToken,
+      user: profile,
+    };
+  }
 
   async login(dto: AdminLoginDto): Promise<AdminAuthResult> {
     const normalizedEmail = dto.email.trim().toLowerCase();

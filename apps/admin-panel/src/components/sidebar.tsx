@@ -16,6 +16,7 @@ import {
   Receipt,
   LogOut,
   ShieldCheck,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { adminGetMe, adminLogout, AdminUserProfile } from '../lib/api';
 
@@ -29,6 +30,7 @@ const NAV_ITEMS = [
   { name: 'Subscriptions', href: '/subscriptions', icon: CreditCard },
   { name: 'Delivery Fleet', href: '/delivery', icon: Truck },
   { name: 'Coupons', href: '/coupons', icon: TicketPercent },
+  { name: 'Feature Flags', href: '/settings', icon: SlidersHorizontal },
   { name: 'Audit Trail', href: '/audit-logs', icon: History },
 ];
 
