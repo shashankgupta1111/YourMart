@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { UserRole } from '@yourmart/shared-types';
 
 export class UserSummaryDto {
@@ -16,6 +16,12 @@ export class UserSummaryDto {
 
   @ApiProperty({ enum: UserRole, example: UserRole.CUSTOMER })
   role!: UserRole;
+
+  @ApiPropertyOptional({ enum: UserRole, example: UserRole.CUSTOMER })
+  accountType?: UserRole;
+
+  @ApiPropertyOptional({ example: '7b5e4d3c-2b1a-4f9e-8d7c-6b5a4f3e2d1c' })
+  sessionId?: string;
 
   @ApiProperty({ example: ['SUPER_ADMIN'], required: false })
   subRoles?: string[];
@@ -48,6 +54,19 @@ export class AuthResponseDto {
     example: '9c8b7a6f5e4d3c2b1a...',
   })
   refreshToken!: string;
+
+  @ApiProperty({
+    description: 'Workspace account type bound to this session',
+    enum: UserRole,
+    example: UserRole.CUSTOMER,
+  })
+  accountType!: UserRole;
+
+  @ApiPropertyOptional({
+    description: 'Unique refresh session identifier bound to the JWT',
+    example: '7b5e4d3c-2b1a-4f9e-8d7c-6b5a4f3e2d1c',
+  })
+  sessionId?: string;
 
   @ApiProperty({
     description: 'Authenticated user profile details',

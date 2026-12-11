@@ -22,10 +22,16 @@ export class PermissionsGuard implements CanActivate {
       return true;
     }
 
-    const { user }: { user: AuthenticatedUser } = context.switchToHttp().getRequest();
+    const { user } = context
+      .switchToHttp()
+      .getRequest<{ user?: AuthenticatedUser }>();
 
     if (!user) {
       throw new ForbiddenException('Access denied: Authentication context missing');
+    }
+
+    if (user.accountType && user.accountType !== user.role) {
+      throw new ForbiddenException('Access denied: Account workspace mismatch');
     }
 
     const userPermissions = user.permissions || [];

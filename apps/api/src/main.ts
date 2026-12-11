@@ -7,7 +7,38 @@ import { TransformInterceptor } from './core/interceptors/transform.interceptor'
 import { AllExceptionsFilter } from './core/filters/all-exceptions.filter';
 import { AppLogger } from './core/logger/app-logger.service';
 
+const DEFAULT_DEV_CORS_ORIGINS = [
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+  'http://localhost:4000',
+  'http://127.0.0.1:4000',
+];
+
+export function parseCorsOrigins(
+  rawOrigins = process.env.CORS_ORIGINS,
+  nodeEnv = process.env.NODE_ENV,
+): string[] {
+  const parsed = (rawOrigins ?? '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter((origin) => origin.length > 0);
+
+  if (nodeEnv === 'production') {
+    if (parsed.length === 0 || parsed.includes('*')) {
+      throw new Error(
+        'FATAL: CORS_ORIGINS must be explicitly configured without wildcards (*) in production.',
+      );
+    }
+    return parsed;
+  }
+
+  const nonWildcard = parsed.filter((origin) => origin !== '*');
+  return nonWildcard.length > 0 ? nonWildcard : DEFAULT_DEV_CORS_ORIGINS;
+}
+
 async function bootstrap() {
+  const allowedOrigins = parseCorsOrigins();
+
   const app = await NestFactory.create(AppModule, {
     logger: new AppLogger(),
   });
@@ -15,9 +46,18 @@ async function bootstrap() {
   // Security headers
   app.use(helmet());
 
-  // Enable CORS
+  // Enable CORS with explicit allowlist (native mobile requests without Origin header are permitted)
   app.enableCors({
-    origin: '*',
+    origin: (
+      origin: string | undefined,
+      callback: (err: Error | null, allow?: boolean) => void,
+    ) => {
+      if (!origin || allowedOrigins.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+      callback(new Error(`Origin ${origin} is not allowed by CORS policy`), false);
+    },
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
     credentials: true,
   });

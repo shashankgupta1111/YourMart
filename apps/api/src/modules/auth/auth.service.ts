@@ -4,6 +4,7 @@ import {
   BadRequestException,
   Logger,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../core/database/prisma.service';
 import { OtpService } from './otp.service';
 import { TokenService } from './token.service';
@@ -14,6 +15,34 @@ import { RegisterDeviceDto } from './dto/register-device.dto';
 import { AuthResponseDto, UserSummaryDto } from './dto/auth-response.dto';
 import { AuthenticatedUser } from './decorators/current-user.decorator';
 import { UserRole } from '@yourmart/shared-types';
+
+const MOBILE_SELF_REG_ROLES = new Set<UserRole>([
+  UserRole.CUSTOMER,
+  UserRole.VENDOR,
+  UserRole.DELIVERY_PARTNER,
+]);
+
+interface RefreshTokenLookupRecord {
+  id: string;
+  userId: string;
+  accountType?: UserRole;
+  user: {
+    id: string;
+    phone: string;
+    role: string;
+    isActive: boolean;
+    vendorProfile: { id: string } | null;
+    deliveryProfile: { id: string } | null;
+    userRoles: Array<{
+      role: {
+        name: string;
+        permissions: Array<{
+          permission: { key: string };
+        }>;
+      };
+    }>;
+  } | null;
+}
 
 @Injectable()
 export class AuthService {
@@ -26,22 +55,35 @@ export class AuthService {
   ) {}
 
   /**
-   * Request OTP code for mobile phone
+   * Request OTP code for mobile phone scoped by accountType
    */
   async sendOtp(dto: SendOtpDto) {
-    return await this.otpService.sendOtp(dto.phone);
+    const accountType: UserRole = dto.accountType ?? UserRole.CUSTOMER;
+    if (!MOBILE_SELF_REG_ROLES.has(accountType)) {
+      throw new BadRequestException(
+        'Mobile OTP authentication is only supported for CUSTOMER, VENDOR, and DELIVERY_PARTNER accounts.',
+      );
+    }
+    return await this.otpService.sendOtp(dto.phone, accountType);
   }
 
   /**
-   * Verify OTP and issue JWT access token & rotating refresh token
+   * Verify OTP and issue scoped JWT access token & rotating refresh token
    */
   async verifyOtp(dto: VerifyOtpDto): Promise<AuthResponseDto> {
-    // 1. Verify OTP
-    await this.otpService.verifyOtp(dto.phone, dto.otp);
+    const accountType: UserRole = dto.accountType ?? UserRole.CUSTOMER;
+    if (!MOBILE_SELF_REG_ROLES.has(accountType)) {
+      throw new BadRequestException(
+        'Mobile OTP authentication is only supported for CUSTOMER, VENDOR, and DELIVERY_PARTNER accounts.',
+      );
+    }
 
-    // 2. Find or register user (default new registration is strictly CUSTOMER)
-    let user = await this.prisma.user.findUnique({
-      where: { phone: dto.phone },
+    // 1. Verify OTP scoped by (accountType, phone)
+    await this.otpService.verifyOtp(dto.phone, dto.otp, accountType);
+
+    // 2. Find or register user scoped by (phone, role=accountType)
+    let user = await this.prisma.user.findFirst({
+      where: { phone: dto.phone, role: accountType },
       include: {
         vendorProfile: { select: { id: true, verificationStatus: true } },
         deliveryProfile: { select: { id: true, isVerified: true } },
@@ -62,11 +104,11 @@ export class AuthService {
     });
 
     if (!user) {
-      // New user self-registration: strictly CUSTOMER
+      // Self-registration strictly creates the requested mobile workspace role (never ADMIN)
       user = await this.prisma.user.create({
         data: {
           phone: dto.phone,
-          role: UserRole.CUSTOMER,
+          role: accountType,
           isActive: true,
         },
         include: {
@@ -88,11 +130,15 @@ export class AuthService {
         },
       });
 
-      this.logger.log(`[USER REGISTRATION] New customer created: ${user.id} (${dto.phone})`);
+      this.logger.log(
+        `[USER REGISTRATION] New ${accountType} created: ${user.id} (${dto.phone.slice(0, 3)}****${dto.phone.slice(7)})`,
+      );
     }
 
     if (!user.isActive) {
-      throw new UnauthorizedException('Your account has been deactivated. Please contact support.');
+      throw new UnauthorizedException(
+        'Your account has been deactivated. Please contact support.',
+      );
     }
 
     // 3. Assemble permissions and roles
@@ -104,60 +150,65 @@ export class AuthService {
       });
     });
 
+    const userRole = user.role as UserRole;
+
+    // 4. Create refresh session first so sessionId is embedded in the access JWT
+    const refreshSession = await this.tokenService.createRefreshSession(user.id, userRole);
+    const sessionId = refreshSession.sessionId || undefined;
+
     const userPayload: AuthenticatedUser = {
       sub: user.id,
       phone: user.phone,
-      role: user.role as UserRole,
+      role: userRole,
+      accountType: userRole,
+      sessionId,
       subRoles: subRoles.length > 0 ? subRoles : undefined,
       vendorId: user.vendorProfile?.id,
       partnerId: user.deliveryProfile?.id,
       permissions: Array.from(permissionsSet),
     };
 
-    // 4. Generate JWT tokens
     const accessToken = this.tokenService.createAccessToken(userPayload);
-    const refreshToken = await this.tokenService.createRefreshToken(user.id);
 
-    // 5. Register Device Token if provided
+    // 5. Register Device Token scoped safely to (userId, deviceToken)
     if (dto.deviceToken && dto.platform) {
-      await this.prisma.deviceToken.upsert({
-        where: { deviceToken: dto.deviceToken },
-        update: {
-          userId: user.id,
-          platform: dto.platform,
-          isActive: true,
-        },
-        create: {
-          userId: user.id,
-          deviceToken: dto.deviceToken,
-          platform: dto.platform,
-          isActive: true,
-        },
-      }).catch((err) => {
-        this.logger.warn(`Failed to store device token: ${err.message}`);
+      await this.upsertDeviceToken(
+        user.id,
+        dto.deviceToken,
+        dto.platform,
+        userRole,
+      ).catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : String(err);
+        this.logger.warn(`Failed to store device token: ${message}`);
       });
     }
 
     // 6. Security Audit Log
-    await this.prisma.auditLog.create({
-      data: {
-        actorId: user.id,
-        action: 'USER_LOGIN_OTP',
-        entityType: 'USER',
-        entityId: user.id,
-        metadata: {
-          platform: dto.platform || 'unknown',
-          role: user.role,
+    await this.prisma.auditLog
+      .create({
+        data: {
+          actorId: user.id,
+          action: 'USER_LOGIN_OTP',
+          entityType: 'USER',
+          entityId: user.id,
+          metadata: {
+            platform: dto.platform || 'unknown',
+            role: user.role,
+            accountType: userRole,
+            sessionId,
+          },
         },
-      },
-    }).catch(() => null);
+      })
+      .catch(() => null);
 
     const userSummary: UserSummaryDto = {
       id: user.id,
       phone: user.phone,
       name: user.name,
       email: user.email,
-      role: user.role as UserRole,
+      role: userRole,
+      accountType: userRole,
+      sessionId,
       subRoles: subRoles.length > 0 ? subRoles : undefined,
       vendorId: user.vendorProfile?.id,
       partnerId: user.deliveryProfile?.id,
@@ -168,7 +219,9 @@ export class AuthService {
 
     return {
       accessToken,
-      refreshToken,
+      refreshToken: refreshSession.refreshToken,
+      accountType: userRole,
+      sessionId,
       user: userSummary,
     };
   }
@@ -176,11 +229,16 @@ export class AuthService {
   /**
    * Rotate refresh token and obtain new access token
    */
-  async refreshToken(dto: RefreshTokenDto): Promise<{ accessToken: string; refreshToken: string }> {
+  async refreshToken(dto: RefreshTokenDto): Promise<{
+    accessToken: string;
+    refreshToken: string;
+    accountType: UserRole;
+    sessionId?: string;
+  }> {
     const rawToken = dto.refreshToken;
-    const tokenHash = (this.tokenService as any).hashToken(rawToken);
+    const tokenHash = this.tokenService.hashToken(rawToken);
 
-    const record = await this.prisma.refreshToken.findFirst({
+    const record = (await this.prisma.refreshToken.findFirst({
       where: { tokenHash },
       include: {
         user: {
@@ -203,14 +261,21 @@ export class AuthService {
           },
         },
       },
-    });
+    })) as unknown as RefreshTokenLookupRecord | null;
 
     if (!record || !record.user) {
       throw new UnauthorizedException('Invalid or expired refresh token');
     }
 
     const user = record.user;
-    const subRoles = user.userRoles.map((ur) => ur.role.name as string);
+    const userRole = user.role as UserRole;
+
+    if (record.accountType !== undefined && record.accountType !== userRole) {
+      await this.tokenService.revokeAllUserTokens(user.id);
+      throw new UnauthorizedException('Refresh token account type mismatch');
+    }
+
+    const subRoles = user.userRoles.map((ur) => ur.role.name);
     const permissionsSet = new Set<string>();
     user.userRoles.forEach((ur) => {
       ur.role.permissions.forEach((rp) => {
@@ -221,7 +286,9 @@ export class AuthService {
     const userPayload: AuthenticatedUser = {
       sub: user.id,
       phone: user.phone,
-      role: user.role as UserRole,
+      role: userRole,
+      accountType: record.accountType ?? userRole,
+      sessionId: record.id,
       subRoles: subRoles.length > 0 ? subRoles : undefined,
       vendorId: user.vendorProfile?.id,
       partnerId: user.deliveryProfile?.id,
@@ -233,6 +300,8 @@ export class AuthService {
     return {
       accessToken: rotated.newAccessToken,
       refreshToken: rotated.newRefreshToken,
+      accountType: rotated.accountType,
+      sessionId: rotated.sessionId,
     };
   }
 
@@ -246,14 +315,16 @@ export class AuthService {
       await this.tokenService.revokeAllUserTokens(userId);
     }
 
-    await this.prisma.auditLog.create({
-      data: {
-        actorId: userId,
-        action: 'USER_LOGOUT',
-        entityType: 'USER',
-        entityId: userId,
-      },
-    }).catch(() => null);
+    await this.prisma.auditLog
+      .create({
+        data: {
+          actorId: userId,
+          action: 'USER_LOGOUT',
+          entityType: 'USER',
+          entityId: userId,
+        },
+      })
+      .catch(() => null);
 
     return { success: true };
   }
@@ -295,12 +366,15 @@ export class AuthService {
       });
     });
 
+    const userRole = user.role as UserRole;
+
     return {
       id: user.id,
       phone: user.phone,
       name: user.name,
       email: user.email,
-      role: user.role as UserRole,
+      role: userRole,
+      accountType: userRole,
       subRoles: subRoles.length > 0 ? subRoles : undefined,
       vendorId: user.vendorProfile?.id,
       partnerId: user.deliveryProfile?.id,
@@ -311,24 +385,66 @@ export class AuthService {
   }
 
   /**
-   * Register or update FCM device token
+   * Register or update FCM device token scoped to (userId, deviceToken)
    */
-  async registerDevice(userId: string, dto: RegisterDeviceDto): Promise<{ success: boolean }> {
-    await this.prisma.deviceToken.upsert({
-      where: { deviceToken: dto.deviceToken },
-      update: {
-        userId,
-        platform: dto.platform,
-        isActive: true,
-      },
-      create: {
-        userId,
-        deviceToken: dto.deviceToken,
-        platform: dto.platform,
-        isActive: true,
-      },
-    });
+  async registerDevice(
+    userId: string,
+    dto: RegisterDeviceDto,
+    accountType?: UserRole,
+  ): Promise<{ success: boolean }> {
+    let resolvedAccountType = accountType;
+    if (!resolvedAccountType) {
+      const user = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { role: true },
+      });
+      resolvedAccountType = (user?.role as UserRole) ?? UserRole.CUSTOMER;
+    }
+
+    await this.upsertDeviceToken(
+      userId,
+      dto.deviceToken,
+      dto.platform,
+      resolvedAccountType,
+    );
 
     return { success: true };
+  }
+
+  private async upsertDeviceToken(
+    userId: string,
+    deviceToken: string,
+    platform: string,
+    accountType: UserRole,
+  ): Promise<void> {
+    const existing = await this.prisma.deviceToken.findFirst({
+      where: { userId, deviceToken },
+    });
+
+    if (existing) {
+      const updateData = {
+        platform,
+        isActive: true,
+        accountType,
+      } as unknown as Prisma.DeviceTokenUncheckedUpdateInput;
+
+      await this.prisma.deviceToken.update({
+        where: { id: existing.id },
+        data: updateData,
+      });
+      return;
+    }
+
+    const createData = {
+      userId,
+      deviceToken,
+      platform,
+      isActive: true,
+      accountType,
+    } as unknown as Prisma.DeviceTokenUncheckedCreateInput;
+
+    await this.prisma.deviceToken.create({
+      data: createData,
+    });
   }
 }

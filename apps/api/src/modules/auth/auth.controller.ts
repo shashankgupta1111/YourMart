@@ -86,9 +86,13 @@ export class AuthController {
   @ApiOperation({ summary: 'Register or update device FCM push notification token' })
   @ApiResponse({ status: 200, description: 'Device token registered' })
   async registerDevice(
-    @CurrentUser('sub') userId: string,
+    @CurrentUser() user: AuthenticatedUser,
     @Body() dto: RegisterDeviceDto,
   ) {
-    return await this.authService.registerDevice(userId, dto);
+    return await this.authService.registerDevice(
+      user.sub,
+      dto,
+      user.accountType ?? user.role,
+    );
   }
 }

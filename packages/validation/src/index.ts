@@ -1,9 +1,14 @@
 import { z } from 'zod';
 
+export const MOBILE_ACCOUNT_TYPES = ['CUSTOMER', 'VENDOR', 'DELIVERY_PARTNER'] as const;
+
+export const accountTypeSchema = z.enum(MOBILE_ACCOUNT_TYPES);
+
 export const sendOtpSchema = z.object({
   phone: z
     .string()
     .regex(/^[6-9]\d{9}$/, 'Please enter a valid 10-digit Indian mobile number'),
+  accountType: accountTypeSchema.default('CUSTOMER'),
 });
 
 export const verifyOtpSchema = z.object({
@@ -14,6 +19,9 @@ export const verifyOtpSchema = z.object({
     .string()
     .length(6, 'OTP must be exactly 6 digits')
     .regex(/^\d+$/, 'OTP must contain numbers only'),
+  accountType: accountTypeSchema.default('CUSTOMER'),
+  deviceToken: z.string().min(1).optional(),
+  platform: z.enum(['ios', 'android', 'web']).optional(),
 });
 
 export const addressSchema = z.object({
