@@ -3,16 +3,23 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Icon } from '../components/Icon';
 import { colors } from '../theme';
-import { CustomerStackParamList, CustomerTabParamList } from './types';
+import { CustomerTabParamList } from './types';
+import { CustomerFeatureStackParamList } from '../features/customer/types';
 import {
-  CustomerHomePlaceholderScreen,
   CustomerNotificationsPlaceholderScreen,
-  CustomerOrdersPlaceholderScreen,
-  CustomerProfilePlaceholderScreen,
   CustomerStackPlaceholderScreen,
 } from '../features/customer/screens/CustomerPlaceholders';
+import { HomeScreen } from '../features/customer/screens/HomeScreen';
+import { ShopScreen } from '../features/customer/screens/ShopScreen';
+import { ProductDetailScreen } from '../features/customer/screens/ProductDetailScreen';
+import { CartScreen } from '../features/customer/screens/CartScreen';
+import { CheckoutScreen } from '../features/customer/screens/CheckoutScreen';
+import { OrderTrackingScreen } from '../features/customer/screens/OrderTrackingScreen';
+import { OrdersHistoryScreen } from '../features/customer/screens/OrdersHistoryScreen';
+import { AddressBookScreen } from '../features/customer/screens/AddressBookScreen';
+import { ProfileScreen } from '../features/customer/screens/ProfileScreen';
 
-const Stack = createNativeStackNavigator<CustomerStackParamList>();
+const Stack = createNativeStackNavigator<CustomerFeatureStackParamList>();
 const Tab = createBottomTabNavigator<CustomerTabParamList>();
 
 function CustomerTabs() {
@@ -33,7 +40,7 @@ function CustomerTabs() {
     >
       <Tab.Screen
         name="CustomerHomeTab"
-        component={CustomerHomePlaceholderScreen}
+        component={HomeScreen}
         options={{
           tabBarLabel: 'Home',
           tabBarIcon: ({ color }) => <Icon name="home" size={20} color={color} />,
@@ -41,7 +48,7 @@ function CustomerTabs() {
       />
       <Tab.Screen
         name="CustomerOrdersTab"
-        component={CustomerOrdersPlaceholderScreen}
+        component={OrdersHistoryScreen}
         options={{
           tabBarLabel: 'Orders',
           tabBarIcon: ({ color }) => <Icon name="package" size={20} color={color} />,
@@ -57,58 +64,13 @@ function CustomerTabs() {
       />
       <Tab.Screen
         name="CustomerProfileTab"
-        component={CustomerProfilePlaceholderScreen}
+        component={ProfileScreen}
         options={{
           tabBarLabel: 'Profile',
           tabBarIcon: ({ color }) => <Icon name="user" size={20} color={color} />,
         }}
       />
     </Tab.Navigator>
-  );
-}
-
-function ShopDetailPlaceholder() {
-  return (
-    <CustomerStackPlaceholderScreen
-      title="Store Catalogue"
-      description="Browse products and add items to your shop basket."
-    />
-  );
-}
-
-function CartPlaceholder() {
-  return (
-    <CustomerStackPlaceholderScreen
-      title="My Basket"
-      description="Review basket quantities before checkout."
-    />
-  );
-}
-
-function CheckoutPlaceholder() {
-  return (
-    <CustomerStackPlaceholderScreen
-      title="Checkout & Pay"
-      description="Select delivery address and complete Razorpay or COD checkout."
-    />
-  );
-}
-
-function OrderTrackingPlaceholder() {
-  return (
-    <CustomerStackPlaceholderScreen
-      title="Live Order Tracking"
-      description="Track order preparation and live delivery partner updates."
-    />
-  );
-}
-
-function AddressBookPlaceholder() {
-  return (
-    <CustomerStackPlaceholderScreen
-      title="Saved Addresses"
-      description="Add or edit delivery pin locations."
-    />
   );
 }
 
@@ -137,27 +99,32 @@ export function CustomerNavigator() {
       />
       <Stack.Screen
         name="ShopDetail"
-        component={ShopDetailPlaceholder}
+        component={ShopScreen}
         options={{ title: 'Store Catalogue' }}
       />
       <Stack.Screen
+        name="ProductDetail"
+        component={ProductDetailScreen}
+        options={{ title: 'Product Details' }}
+      />
+      <Stack.Screen
         name="Cart"
-        component={CartPlaceholder}
+        component={CartScreen}
         options={{ title: 'My Basket' }}
       />
       <Stack.Screen
         name="Checkout"
-        component={CheckoutPlaceholder}
+        component={CheckoutScreen}
         options={{ title: 'Checkout & Pay' }}
       />
       <Stack.Screen
         name="OrderTracking"
-        component={OrderTrackingPlaceholder}
+        component={OrderTrackingScreen}
         options={{ title: 'Live Order Tracking' }}
       />
       <Stack.Screen
         name="AddressBook"
-        component={AddressBookPlaceholder}
+        component={AddressBookScreen}
         options={{ title: 'Saved Addresses' }}
       />
       <Stack.Screen
