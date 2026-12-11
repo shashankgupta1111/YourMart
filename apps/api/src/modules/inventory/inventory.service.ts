@@ -184,6 +184,35 @@ export class InventoryService {
   }
 
   /**
+   * Atomically restock already-committed inventory back to shelf (e.g. post-payment cancellation/rejection)
+   * Increments quantity ONLY without touching reserved_quantity
+   */
+  async restockCommittedBatch(
+    items: { shopProductId: string; quantity: number }[],
+    externalTx?: Prisma.TransactionClient,
+  ): Promise<boolean> {
+    const execute = async (tx: Prisma.TransactionClient) => {
+      for (const item of items) {
+        await tx.$executeRaw`
+          UPDATE inventory
+          SET 
+            quantity = quantity + ${item.quantity},
+            updated_at = NOW()
+          WHERE 
+            shop_product_id = ${item.shopProductId}::uuid;
+        `;
+      }
+      return true;
+    };
+
+    if (externalTx) {
+      return await execute(externalTx);
+    } else {
+      return await this.prisma.$transaction(execute);
+    }
+  }
+
+  /**
    * Get all items in a shop where effective stock is at or below threshold (default 5)
    */
   async getLowStockItems(shopId: string, vendorId: string, threshold = 5) {

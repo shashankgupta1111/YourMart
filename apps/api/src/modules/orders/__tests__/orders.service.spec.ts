@@ -29,6 +29,7 @@ describe('OrdersService', () => {
       cart: {
         deleteMany: jest.fn(),
       },
+      $executeRaw: jest.fn().mockResolvedValue(1),
       $transaction: jest.fn((callback) => {
         if (typeof callback === 'function') {
           return callback(mockPrisma);
@@ -40,6 +41,8 @@ describe('OrdersService', () => {
     mockInventoryService = {
       reserveStockBatch: jest.fn().mockResolvedValue(true),
       releaseStockBatch: jest.fn().mockResolvedValue(true),
+      commitStockBatch: jest.fn().mockResolvedValue(true),
+      restockCommittedBatch: jest.fn().mockResolvedValue(true),
     };
 
     mockCheckoutService = {
@@ -109,7 +112,13 @@ describe('OrdersService', () => {
         mockPrisma,
       );
 
-      expect(mockPrisma.order.create).toHaveBeenCalled();
+      expect(mockPrisma.order.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            reservationExpiresAt: expect.any(Date),
+          }),
+        }),
+      );
       expect(mockPrisma.orderItem.createMany).toHaveBeenCalled();
       expect(mockPrisma.orderStatusHistory.create).toHaveBeenCalled();
       expect(mockPrisma.cart.deleteMany).toHaveBeenCalledWith({
@@ -186,6 +195,69 @@ describe('OrdersService', () => {
         [{ shopProductId: 'sp-1', quantity: 3 }],
         mockPrisma,
       );
+    });
+
+    it('should atomically commit reserved stock when COD order transitions PENDING -> ACCEPTED', async () => {
+      mockPrisma.$executeRaw.mockResolvedValue(1);
+      mockPrisma.order.findUnique.mockResolvedValue({
+        id: 'order-cod-1',
+        orderNumber: 'YM-COD-1',
+        status: OrderStatus.PENDING,
+        paymentMethod: PaymentMethod.CASH_ON_DELIVERY,
+        inventoryCommittedAt: null,
+        userId: 'cust-1',
+        shop: { vendorId: 'vendor-1' },
+        items: [{ shopProductId: 'sp-1', quantity: 2 }],
+      });
+      mockPrisma.order.update.mockResolvedValue({
+        id: 'order-cod-1',
+        status: OrderStatus.ACCEPTED,
+      });
+
+      const result = await service.updateStatus(
+        'order-cod-1',
+        OrderStatus.ACCEPTED,
+        'vendor-1',
+        'VENDOR',
+      );
+
+      expect(result.status).toBe(OrderStatus.ACCEPTED);
+      expect(mockPrisma.$executeRaw).toHaveBeenCalled();
+      expect(mockInventoryService.commitStockBatch).toHaveBeenCalledWith(
+        [{ shopProductId: 'sp-1', quantity: 2 }],
+        mockPrisma,
+      );
+    });
+
+    it('should restock committed stock (not release reserved) when post-commit order is CANCELLED', async () => {
+      mockPrisma.order.findUnique.mockResolvedValue({
+        id: 'order-paid-1',
+        orderNumber: 'YM-PAID-1',
+        status: OrderStatus.ACCEPTED,
+        paymentMethod: PaymentMethod.ONLINE_RAZORPAY,
+        inventoryCommittedAt: new Date('2026-01-01T10:00:00Z'),
+        userId: 'cust-1',
+        shop: { vendorId: 'vendor-1' },
+        items: [{ shopProductId: 'sp-1', quantity: 4 }],
+      });
+      mockPrisma.order.update.mockResolvedValue({
+        id: 'order-paid-1',
+        status: OrderStatus.CANCELLED,
+      });
+
+      await service.updateStatus(
+        'order-paid-1',
+        OrderStatus.CANCELLED,
+        'cust-1',
+        'CUSTOMER',
+        'Changed mind',
+      );
+
+      expect(mockInventoryService.restockCommittedBatch).toHaveBeenCalledWith(
+        [{ shopProductId: 'sp-1', quantity: 4 }],
+        mockPrisma,
+      );
+      expect(mockInventoryService.releaseStockBatch).not.toHaveBeenCalled();
     });
 
     it('should forbid non-owner vendor from accepting order', async () => {

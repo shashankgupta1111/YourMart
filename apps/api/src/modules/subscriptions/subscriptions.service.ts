@@ -6,6 +6,7 @@ import {
   ForbiddenException,
   Logger,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../core/database/prisma.service';
 import { RazorpayService } from '../payments/razorpay.service';
 import {
@@ -16,7 +17,7 @@ import {
   VerifySubscriptionDto,
   ComplimentarySubscriptionDto,
 } from './dto';
-import { SubscriptionStatus, SubscriptionTier } from '@yourmart/shared-types';
+import { PaymentStatus, SubscriptionStatus, SubscriptionTier } from '@yourmart/shared-types';
 
 @Injectable()
 export class SubscriptionsService {
@@ -84,7 +85,7 @@ export class SubscriptionsService {
         annualPrice: dto.annualPrice,
         maxShops: dto.maxShops || 1,
         maxProductsPerShop: dto.maxProductsPerShop || 100,
-        features: dto.features as any,
+        features: dto.features as Prisma.InputJsonValue,
         isActive: dto.isActive !== undefined ? dto.isActive : true,
       },
     });
@@ -105,7 +106,7 @@ export class SubscriptionsService {
         ...(dto.annualPrice !== undefined && { annualPrice: dto.annualPrice }),
         ...(dto.maxShops !== undefined && { maxShops: dto.maxShops }),
         ...(dto.maxProductsPerShop !== undefined && { maxProductsPerShop: dto.maxProductsPerShop }),
-        ...(dto.features && { features: dto.features as any }),
+        ...(dto.features && { features: dto.features as Prisma.InputJsonValue }),
         ...(dto.isActive !== undefined && { isActive: dto.isActive }),
       },
     });
@@ -205,7 +206,7 @@ export class SubscriptionsService {
       billingCycle: dto.billingCycle,
     });
 
-    // Create pending subscription record
+    // Create pending/trial subscription record until payment signature is verified
     const durationDays = dto.billingCycle === BillingCycle.ANNUAL ? 365 : 30;
     const now = new Date();
     const endAt = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000);
@@ -214,7 +215,7 @@ export class SubscriptionsService {
       data: {
         vendorId,
         planId: plan.id,
-        status: SubscriptionStatus.ACTIVE,
+        status: SubscriptionStatus.TRIAL,
         startAt: now,
         endAt,
       },
@@ -255,34 +256,51 @@ export class SubscriptionsService {
       throw new NotFoundException('Subscription record not found for this vendor');
     }
 
+    const durationDays =
+      subscription.startAt && subscription.endAt
+        ? Math.round(
+            (subscription.endAt.getTime() - subscription.startAt.getTime()) /
+              (1000 * 60 * 60 * 24),
+          )
+        : 30;
+    const isAnnual = durationDays >= 300;
+    const billedAmount = isAnnual
+      ? subscription.plan.annualPrice
+      : subscription.plan.monthlyPrice;
+    const activatedAt = new Date();
+    const activeEndAt = new Date(
+      activatedAt.getTime() + (isAnnual ? 365 : 30) * 24 * 60 * 60 * 1000,
+    );
+
     return await this.prisma.$transaction(async (tx) => {
-      // Update subscription to ACTIVE
+      // Update subscription to ACTIVE for the chosen billing cycle
       const active = await tx.subscription.update({
         where: { id: subscription.id },
         data: {
           status: SubscriptionStatus.ACTIVE,
-          startAt: new Date(),
+          startAt: activatedAt,
+          endAt: activeEndAt,
         },
         include: { plan: true },
       });
 
-      // Record subscription payment
+      // Record subscription payment with accurate billing cycle amount
       await tx.subscriptionPayment.create({
         data: {
           subscriptionId: subscription.id,
-          amount: subscription.plan.monthlyPrice, // default or actual
-          paymentStatus: 'COMPLETED' as any,
+          amount: billedAmount,
+          paymentStatus: PaymentStatus.COMPLETED,
           transactionId: dto.razorpayPaymentId,
         },
       });
 
-      // Generate invoice record
+      // Generate invoice record with accurate billing cycle amount
       const invoiceNumber = `INV-${Date.now().toString().slice(-8).toUpperCase()}`;
       const invoice = await tx.subscriptionInvoice.create({
         data: {
           subscriptionId: subscription.id,
           invoiceNumber,
-          amount: subscription.plan.monthlyPrice,
+          amount: billedAmount,
         },
       });
 

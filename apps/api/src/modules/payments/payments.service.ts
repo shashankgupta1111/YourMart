@@ -5,10 +5,61 @@ import {
   UnauthorizedException,
   Logger,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../core/database/prisma.service';
+import { InventoryService } from '../inventory/inventory.service';
 import { RazorpayService } from './razorpay.service';
 import { VerifyPaymentDto, CreateRefundDto } from './dto';
 import { PaymentStatus, OrderStatus } from '@yourmart/shared-types';
+
+export interface RazorpayWebhookPaymentEntity {
+  id?: string;
+  order_id?: string;
+  amount?: number;
+  currency?: string;
+  status?: string;
+  error_description?: string;
+}
+
+export interface RazorpayWebhookOrderEntity {
+  id?: string;
+  amount?: number;
+  status?: string;
+}
+
+export interface RazorpayWebhookRefundEntity {
+  id?: string;
+  payment_id?: string;
+  amount?: number;
+  currency?: string;
+  status?: string;
+}
+
+export interface RazorpayWebhookPayload {
+  id?: string;
+  event_id?: string;
+  event: string;
+  payload?: {
+    payment?: {
+      entity?: RazorpayWebhookPaymentEntity;
+    };
+    order?: {
+      entity?: RazorpayWebhookOrderEntity;
+    };
+    refund?: {
+      entity?: RazorpayWebhookRefundEntity;
+    };
+  };
+}
+
+function isUniqueConstraintError(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'code' in err &&
+    (err as { code?: unknown }).code === 'P2002'
+  );
+}
 
 @Injectable()
 export class PaymentsService {
@@ -17,7 +68,31 @@ export class PaymentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly razorpayService: RazorpayService,
+    private readonly inventoryService: InventoryService,
   ) {}
+
+  /**
+   * Atomically claim inventory commit ownership for an order inside a transaction.
+   * Ensures concurrent verifyOrderPayment() + processWebhook() calls commit stock at most once.
+   */
+  private async commitOrderInventoryOnce(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+    items: { shopProductId: string; quantity: number }[],
+  ): Promise<boolean> {
+    const rowsAffected: number = await tx.$executeRaw`
+      UPDATE orders
+      SET inventory_committed_at = NOW()
+      WHERE id = ${orderId}::uuid AND inventory_committed_at IS NULL
+    `;
+
+    if (rowsAffected > 0 && items.length > 0) {
+      await this.inventoryService.commitStockBatch(items, tx);
+      return true;
+    }
+
+    return false;
+  }
 
   /**
    * Initiate Razorpay checkout order for a customer order
@@ -102,7 +177,7 @@ export class PaymentsService {
 
     const order = await this.prisma.order.findUnique({
       where: { id: dto.orderId },
-      include: { payments: true },
+      include: { payments: true, items: true },
     });
 
     if (!order) {
@@ -143,6 +218,13 @@ export class PaymentsService {
         });
       }
 
+      // Atomically commit reserved stock at most once across verify + webhook
+      const stockItems = (order.items ?? []).map((item) => ({
+        shopProductId: item.shopProductId,
+        quantity: item.quantity,
+      }));
+      await this.commitOrderInventoryOnce(tx, order.id, stockItems);
+
       // Mark order payment status completed
       await tx.order.update({
         where: { id: order.id },
@@ -159,7 +241,9 @@ export class PaymentsService {
         },
       });
 
-      this.logger.log(`[PAYMENT VERIFIED] Order ${order.orderNumber} successfully paid (Payment: ${dto.razorpayPaymentId})`);
+      this.logger.log(
+        `[PAYMENT VERIFIED] Order ${order.orderNumber} successfully paid (Payment: ${dto.razorpayPaymentId})`,
+      );
 
       return {
         success: true,
@@ -172,9 +256,14 @@ export class PaymentsService {
   }
 
   /**
-   * Process incoming Razorpay webhook event with idempotency guarantees
+   * Process incoming Razorpay webhook event with strict signature verification and idempotency guarantees
    */
-  async processWebhook(rawBody: string, signature: string, payload: any) {
+  async processWebhook(
+    rawBody: string,
+    signature: string,
+    payload: RazorpayWebhookPayload,
+    eventIdHeader?: string,
+  ) {
     // 1. Verify webhook HMAC signature
     const isValid = this.razorpayService.verifyWebhookSignature(rawBody, signature);
     if (!isValid) {
@@ -182,78 +271,269 @@ export class PaymentsService {
       throw new UnauthorizedException('Invalid webhook signature');
     }
 
-    const eventId = payload.event_id || payload.id || `evt_${Date.now()}`;
+    // 2. Require a deterministic event ID (no unsafe timestamp fallback)
+    const eventId =
+      eventIdHeader?.trim() || payload?.event_id?.trim() || payload?.id?.trim();
 
-    // 2. Enforce idempotency: check if event already recorded
+    if (!eventId) {
+      this.logger.warn('[WEBHOOK REJECTED] Missing Razorpay webhook event ID');
+      throw new BadRequestException(
+        'Missing Razorpay webhook event ID (x-razorpay-event-id header or payload.event_id/id required)',
+      );
+    }
+
+    // 3. Enforce idempotency: check if event already recorded
     const existing = await this.prisma.paymentWebhookEvent.findUnique({
       where: { eventId },
     });
 
     if (existing) {
-      this.logger.log(`[WEBHOOK DUPLICATE] Event ${eventId} already processed. Returning 200 OK.`);
+      this.logger.log(
+        `[WEBHOOK DUPLICATE] Event ${eventId} already processed. Returning 200 OK.`,
+      );
       return { status: 'already_processed', eventId };
     }
 
-    // 3. Process business event payload
+    // 4. Process business event payload
     const eventType = payload.event;
     this.logger.log(`[WEBHOOK RECEIVED] Processing event: ${eventType} (${eventId})`);
 
-    await this.prisma.$transaction(async (tx) => {
-      if (eventType === 'order.paid' || eventType === 'payment.captured') {
-        const paymentEntity = payload.payload?.payment?.entity;
-        const rzpOrderId = paymentEntity?.order_id;
-        const rzpPaymentId = paymentEntity?.id;
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        if (eventType === 'order.paid' || eventType === 'payment.captured') {
+          const paymentEntity = payload.payload?.payment?.entity;
+          const orderEntity = payload.payload?.order?.entity;
+          const rzpOrderId = paymentEntity?.order_id || orderEntity?.id;
+          const rzpPaymentId = paymentEntity?.id;
 
-        if (rzpOrderId) {
-          const payment = await tx.payment.findFirst({
-            where: { razorpayOrderId: rzpOrderId },
-          });
-
-          if (payment) {
-            await tx.payment.update({
-              where: { id: payment.id },
-              data: {
-                status: PaymentStatus.COMPLETED,
-                razorpayPaymentId: rzpPaymentId || payment.razorpayPaymentId,
+          if (rzpOrderId) {
+            const payment = await tx.payment.findFirst({
+              where: { razorpayOrderId: rzpOrderId },
+              include: {
+                order: {
+                  include: { items: true },
+                },
               },
             });
 
-            await tx.order.update({
-              where: { id: payment.orderId },
-              data: { paymentStatus: PaymentStatus.COMPLETED },
-            });
+            if (payment) {
+              await tx.payment.update({
+                where: { id: payment.id },
+                data: {
+                  status: PaymentStatus.COMPLETED,
+                  razorpayPaymentId: rzpPaymentId || payment.razorpayPaymentId,
+                },
+              });
 
-            this.logger.log(`[WEBHOOK APPLIED] Order payment marked COMPLETED for Razorpay Order ${rzpOrderId}`);
+              const stockItems = (payment.order?.items ?? []).map((item) => ({
+                shopProductId: item.shopProductId,
+                quantity: item.quantity,
+              }));
+              await this.commitOrderInventoryOnce(tx, payment.orderId, stockItems);
+
+              await tx.order.update({
+                where: { id: payment.orderId },
+                data: { paymentStatus: PaymentStatus.COMPLETED },
+              });
+
+              this.logger.log(
+                `[WEBHOOK APPLIED] Order payment marked COMPLETED for Razorpay Order ${rzpOrderId}`,
+              );
+            }
           }
-        }
-      } else if (eventType === 'payment.failed') {
-        const paymentEntity = payload.payload?.payment?.entity;
-        const rzpOrderId = paymentEntity?.order_id;
+        } else if (eventType === 'payment.failed') {
+          const paymentEntity = payload.payload?.payment?.entity;
+          const rzpOrderId = paymentEntity?.order_id;
 
-        if (rzpOrderId) {
-          await tx.payment.updateMany({
-            where: { razorpayOrderId: rzpOrderId },
-            data: { status: PaymentStatus.FAILED },
-          });
-          this.logger.warn(`[WEBHOOK APPLIED] Payment marked FAILED for Razorpay Order ${rzpOrderId}`);
+          if (rzpOrderId) {
+            await tx.payment.updateMany({
+              where: {
+                razorpayOrderId: rzpOrderId,
+                status: { not: PaymentStatus.COMPLETED },
+              },
+              data: { status: PaymentStatus.FAILED },
+            });
+            this.logger.warn(
+              `[WEBHOOK APPLIED] Payment marked FAILED for Razorpay Order ${rzpOrderId}`,
+            );
+          }
+        } else if (eventType === 'refund.processed') {
+          await this.handleRefundProcessedWebhook(tx, payload);
+        } else if (eventType === 'refund.failed') {
+          await this.handleRefundFailedWebhook(tx, payload);
         }
-      }
 
-      // Record in idempotency table
-      await tx.paymentWebhookEvent.create({
-        data: {
-          eventId,
-          provider: 'RAZORPAY',
-          payload,
-        },
+        // Record in idempotency table
+        await tx.paymentWebhookEvent.create({
+          data: {
+            eventId,
+            provider: 'RAZORPAY',
+            payload: payload as unknown as Prisma.InputJsonValue,
+          },
+        });
       });
-    });
+    } catch (err) {
+      if (isUniqueConstraintError(err)) {
+        this.logger.log(
+          `[WEBHOOK DUPLICATE RACE] Event ${eventId} recorded concurrently. Returning 200 OK.`,
+        );
+        return { status: 'already_processed', eventId };
+      }
+      throw err;
+    }
 
     return { status: 'ok', eventId };
   }
 
+  private async handleRefundProcessedWebhook(
+    tx: Prisma.TransactionClient,
+    payload: RazorpayWebhookPayload,
+  ) {
+    const refundEntity = payload.payload?.refund?.entity;
+    const rzpRefundId = refundEntity?.id;
+    const rzpPaymentId = refundEntity?.payment_id;
+
+    if (!rzpRefundId) {
+      return;
+    }
+
+    const existingRefund = await tx.refund.findUnique({
+      where: { razorpayRefundId: rzpRefundId },
+      include: {
+        payment: {
+          include: { refunds: true },
+        },
+      },
+    });
+
+    if (existingRefund) {
+      await tx.refund.update({
+        where: { id: existingRefund.id },
+        data: { status: PaymentStatus.COMPLETED },
+      });
+
+      const totalCompletedRefunded = existingRefund.payment.refunds.reduce((sum, r) => {
+        if (r.id === existingRefund.id || r.status === PaymentStatus.COMPLETED) {
+          return sum + Number(r.amount);
+        }
+        return sum;
+      }, 0);
+
+      if (totalCompletedRefunded >= Number(existingRefund.payment.amount)) {
+        await tx.payment.update({
+          where: { id: existingRefund.paymentId },
+          data: { status: PaymentStatus.REFUNDED },
+        });
+        await tx.order.update({
+          where: { id: existingRefund.payment.orderId },
+          data: { paymentStatus: PaymentStatus.REFUNDED },
+        });
+      }
+
+      this.logger.log(
+        `[WEBHOOK APPLIED] Refund ${rzpRefundId} marked COMPLETED for Payment ${existingRefund.paymentId}`,
+      );
+      return;
+    }
+
+    // Reconcile dashboard-initiated refunds not yet recorded locally
+    if (rzpPaymentId) {
+      const payment = await tx.payment.findUnique({
+        where: { razorpayPaymentId: rzpPaymentId },
+        include: { refunds: true },
+      });
+
+      if (payment) {
+        const refundAmountRupees =
+          typeof refundEntity.amount === 'number' ? refundEntity.amount / 100 : 0;
+
+        await tx.refund.create({
+          data: {
+            paymentId: payment.id,
+            razorpayRefundId: rzpRefundId,
+            amount: refundAmountRupees,
+            reason: 'Reconciled from Razorpay refund.processed webhook',
+            status: PaymentStatus.COMPLETED,
+          },
+        });
+
+        const totalCompletedRefunded =
+          payment.refunds
+            .filter((r) => r.status === PaymentStatus.COMPLETED)
+            .reduce((sum, r) => sum + Number(r.amount), 0) + refundAmountRupees;
+
+        if (totalCompletedRefunded >= Number(payment.amount)) {
+          await tx.payment.update({
+            where: { id: payment.id },
+            data: { status: PaymentStatus.REFUNDED },
+          });
+          await tx.order.update({
+            where: { id: payment.orderId },
+            data: { paymentStatus: PaymentStatus.REFUNDED },
+          });
+        }
+
+        this.logger.log(
+          `[WEBHOOK RECONCILED] Created Refund ${rzpRefundId} for Payment ${payment.id}`,
+        );
+      }
+    }
+  }
+
+  private async handleRefundFailedWebhook(
+    tx: Prisma.TransactionClient,
+    payload: RazorpayWebhookPayload,
+  ) {
+    const refundEntity = payload.payload?.refund?.entity;
+    const rzpRefundId = refundEntity?.id;
+
+    if (!rzpRefundId) {
+      return;
+    }
+
+    const existingRefund = await tx.refund.findUnique({
+      where: { razorpayRefundId: rzpRefundId },
+      include: {
+        payment: {
+          include: { refunds: true },
+        },
+      },
+    });
+
+    if (!existingRefund) {
+      return;
+    }
+
+    await tx.refund.update({
+      where: { id: existingRefund.id },
+      data: { status: PaymentStatus.FAILED },
+    });
+
+    // If payment was optimistically marked REFUNDED, revert if remaining completed refunds are less than total
+    if (existingRefund.payment.status === PaymentStatus.REFUNDED) {
+      const remainingCompletedRefunded = existingRefund.payment.refunds
+        .filter((r) => r.id !== existingRefund.id && r.status === PaymentStatus.COMPLETED)
+        .reduce((sum, r) => sum + Number(r.amount), 0);
+
+      if (remainingCompletedRefunded < Number(existingRefund.payment.amount)) {
+        await tx.payment.update({
+          where: { id: existingRefund.paymentId },
+          data: { status: PaymentStatus.COMPLETED },
+        });
+        await tx.order.update({
+          where: { id: existingRefund.payment.orderId },
+          data: { paymentStatus: PaymentStatus.COMPLETED },
+        });
+      }
+    }
+
+    this.logger.warn(
+      `[WEBHOOK APPLIED] Refund ${rzpRefundId} marked FAILED for Payment ${existingRefund.paymentId}`,
+    );
+  }
+
   /**
-   * Admin: Issue refund with auditable log
+   * Admin: Issue refund via Razorpay Refunds API (for online payments) with auditable log
    */
   async issueRefund(adminId: string, dto: CreateRefundDto) {
     const payment = await this.prisma.payment.findUnique({
@@ -273,7 +553,10 @@ export class PaymentsService {
     }
 
     const existingRefunded = payment.refunds
-      .filter((r) => r.status === 'COMPLETED')
+      .filter(
+        (r) =>
+          r.status === PaymentStatus.COMPLETED || r.status === PaymentStatus.PENDING,
+      )
       .reduce((sum, r) => sum + Number(r.amount), 0);
 
     const paymentAmount = Number(payment.amount);
@@ -289,18 +572,56 @@ export class PaymentsService {
       );
     }
 
+    let razorpayRefundId: string | null = null;
+    let refundStatus: PaymentStatus = PaymentStatus.COMPLETED;
+
+    const isOnlineRazorpay =
+      payment.provider === 'RAZORPAY' || Boolean(payment.razorpayPaymentId);
+
+    if (isOnlineRazorpay) {
+      if (!payment.razorpayPaymentId) {
+        throw new BadRequestException(
+          'Cannot refund Razorpay payment without a captured razorpayPaymentId',
+        );
+      }
+
+      const refundAmountPaise = Math.round(refundAmount * 100);
+      const rzpRefund = await this.razorpayService.createRefund(
+        payment.razorpayPaymentId,
+        refundAmountPaise,
+        {
+          paymentId: payment.id,
+          orderId: payment.orderId,
+          ...(dto.reason ? { reason: dto.reason } : {}),
+        },
+      );
+
+      razorpayRefundId = rzpRefund.id;
+      if (rzpRefund.status === 'processed') {
+        refundStatus = PaymentStatus.COMPLETED;
+      } else if (rzpRefund.status === 'failed') {
+        refundStatus = PaymentStatus.FAILED;
+      } else {
+        refundStatus = PaymentStatus.PENDING;
+      }
+    }
+
     return await this.prisma.$transaction(async (tx) => {
       const refund = await tx.refund.create({
         data: {
           paymentId: payment.id,
+          razorpayRefundId,
           amount: refundAmount,
           reason: dto.reason,
-          status: PaymentStatus.COMPLETED,
+          status: refundStatus,
         },
       });
 
-      // Update payment status to REFUNDED if fully refunded
-      if (existingRefunded + refundAmount >= paymentAmount) {
+      // Update payment and order status to REFUNDED if fully refunded and settled
+      if (
+        refundStatus === PaymentStatus.COMPLETED &&
+        existingRefunded + refundAmount >= paymentAmount
+      ) {
         await tx.payment.update({
           where: { id: payment.id },
           data: { status: PaymentStatus.REFUNDED },
@@ -321,13 +642,17 @@ export class PaymentsService {
           metadata: {
             orderId: payment.orderId,
             refundId: refund.id,
+            razorpayRefundId,
             amount: refundAmount,
             reason: dto.reason,
+            status: refundStatus,
           },
         },
       });
 
-      this.logger.log(`[REFUND ISSUED] Admin ${adminId} refunded ₹${refundAmount} for Payment ${payment.id}`);
+      this.logger.log(
+        `[REFUND ISSUED] Admin ${adminId} refunded ₹${refundAmount} for Payment ${payment.id} (Razorpay Refund: ${razorpayRefundId ?? 'N/A'})`,
+      );
       return refund;
     });
   }

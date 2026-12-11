@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiHeader } from '@nestjs/swagger';
 import { Request } from 'express';
-import { PaymentsService } from './payments.service';
+import { PaymentsService, RazorpayWebhookPayload } from './payments.service';
 import { CreatePaymentOrderDto, VerifyPaymentDto } from './dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -45,16 +45,30 @@ export class PaymentsController {
 
   @Public()
   @Post('razorpay/webhook')
-  @ApiOperation({ summary: 'Public Razorpay webhook endpoint (HMAC-SHA256 signature verified, idempotent)' })
+  @ApiOperation({
+    summary: 'Public Razorpay webhook endpoint (HMAC-SHA256 signature verified, idempotent)',
+  })
   @ApiHeader({ name: 'x-razorpay-signature', description: 'HMAC SHA-256 webhook signature' })
+  @ApiHeader({
+    name: 'x-razorpay-event-id',
+    required: false,
+    description: 'Unique Razorpay webhook event ID for idempotency',
+  })
   @ApiResponse({ status: 200, description: 'Webhook processed' })
+  @ApiResponse({ status: 400, description: 'Missing webhook event ID' })
   @ApiResponse({ status: 401, description: 'Invalid webhook signature' })
   async handleWebhook(
     @Req() req: RawBodyRequest<Request>,
     @Headers('x-razorpay-signature') signature: string,
-    @Body() payload: any,
+    @Headers('x-razorpay-event-id') eventIdHeader: string | undefined,
+    @Body() payload: RazorpayWebhookPayload,
   ) {
     const rawBody = req.rawBody ? req.rawBody.toString('utf8') : JSON.stringify(payload);
-    return await this.paymentsService.processWebhook(rawBody, signature, payload);
+    return await this.paymentsService.processWebhook(
+      rawBody,
+      signature,
+      payload,
+      eventIdHeader,
+    );
   }
 }
