@@ -6,6 +6,7 @@ import {
   BadRequestException,
   Logger,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../core/database/prisma.service';
 import { CreateProductCategoryDto } from './dto/create-product-category.dto';
 import { CreateProductDto } from './dto/create-product.dto';
@@ -73,7 +74,7 @@ export class ProductsService {
   }
 
   async searchMasterCatalogue(query: string, categoryId?: string, limit = 20) {
-    const where: any = {};
+    const where: Prisma.ProductWhereInput = {};
     if (categoryId) where.categoryId = categoryId;
     if (query) {
       where.OR = [
@@ -189,7 +190,9 @@ export class ProductsService {
             name: v.name,
             sku: v.sku,
             price: v.price,
-            attributes: v.attributes as any,
+            attributes: v.attributes
+              ? (v.attributes as Prisma.InputJsonValue)
+              : Prisma.JsonNull,
           })),
         });
       }
@@ -213,28 +216,29 @@ export class ProductsService {
     const limit = Math.min(Math.max(Number(filters.limit) || 20, 1), 100);
     const skip = (page - 1) * limit;
 
-    const where: any = { shopId };
+    const where: Prisma.ShopProductWhereInput = { shopId };
+    const productFilter: Prisma.ProductWhereInput = {};
 
     if (filters.search) {
-      where.product = {
-        OR: [
-          { name: { contains: filters.search, mode: 'insensitive' } },
-          { brand: { contains: filters.search, mode: 'insensitive' } },
-        ],
-      };
+      productFilter.OR = [
+        { name: { contains: filters.search, mode: 'insensitive' } },
+        { brand: { contains: filters.search, mode: 'insensitive' } },
+      ];
     }
 
     if (filters.categoryId) {
-      where.product = {
-        ...(where.product || {}),
-        categoryId: filters.categoryId,
-      };
+      productFilter.categoryId = filters.categoryId;
+    }
+
+    if (Object.keys(productFilter).length > 0) {
+      where.product = productFilter;
     }
 
     if (filters.minPrice !== undefined || filters.maxPrice !== undefined) {
-      where.price = {};
-      if (filters.minPrice !== undefined) where.price.gte = filters.minPrice;
-      if (filters.maxPrice !== undefined) where.price.lte = filters.maxPrice;
+      const priceFilter: Prisma.DecimalFilter<'ShopProduct'> = {};
+      if (filters.minPrice !== undefined) priceFilter.gte = filters.minPrice;
+      if (filters.maxPrice !== undefined) priceFilter.lte = filters.maxPrice;
+      where.price = priceFilter;
     }
 
     if (filters.inStockOnly) {
@@ -243,7 +247,7 @@ export class ProductsService {
       };
     }
 
-    const orderBy: any = {};
+    const orderBy: Prisma.ShopProductOrderByWithRelationInput = {};
     if (filters.sortBy === 'price') {
       orderBy.price = filters.sortOrder || 'asc';
     } else if (filters.sortBy === 'name') {
@@ -348,8 +352,9 @@ export class ProductsService {
       try {
         const created = await this.createShopProductListing(shopId, vendorId, itemDto);
         results.push({ success: true, item: created });
-      } catch (err: any) {
-        results.push({ success: false, error: err.message, name: itemDto.newProductName || itemDto.productId });
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : 'Unknown error';
+        results.push({ success: false, error: message, name: itemDto.newProductName || itemDto.productId });
       }
     }
 
@@ -359,6 +364,24 @@ export class ProductsService {
       failed: results.filter((r) => !r.success).length,
       results,
     };
+  }
+
+  /**
+   * Verify that a shop belongs to the given vendor
+   */
+  async verifyShopOwnership(shopId: string, vendorId: string): Promise<void> {
+    const shop = await this.prisma.shop.findUnique({
+      where: { id: shopId },
+      select: { id: true, vendorId: true },
+    });
+
+    if (!shop) {
+      throw new NotFoundException(`Shop with ID ${shopId} not found`);
+    }
+
+    if (shop.vendorId !== vendorId) {
+      throw new ForbiddenException('You do not own this shop');
+    }
   }
 
   private slugify(text: string): string {

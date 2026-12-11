@@ -11,11 +11,12 @@ import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@ne
 import { OrdersService } from './orders.service';
 import { CurrentUser, AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { OrderStatus } from '@yourmart/shared-types';
+import { ResourceOwnershipGuard } from '../auth/guards/resource-ownership.guard';
+import { OrderStatus, UserRole } from '@yourmart/shared-types';
 
 @ApiTags('Customer Orders')
 @Controller('orders')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, ResourceOwnershipGuard)
 @ApiBearerAuth()
 export class OrdersController {
   constructor(private readonly ordersService: OrdersService) {}
@@ -40,11 +41,14 @@ export class OrdersController {
   @Get(':id')
   @ApiOperation({ summary: 'Get order details, status history, and delivery assignment' })
   @ApiResponse({ status: 200, description: 'Order details' })
+  @ApiResponse({ status: 403, description: 'Not authorized to view this order' })
+  @ApiResponse({ status: 404, description: 'Order not found' })
   async getOrderById(
     @Param('id') orderId: string,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return await this.ordersService.getOrderById(orderId, user.sub, user.role);
+    const actorId = user.role === UserRole.VENDOR ? (user.vendorId ?? '') : user.sub;
+    return await this.ordersService.getOrderById(orderId, actorId, user.role);
   }
 
   @Post(':id/cancel')

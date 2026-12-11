@@ -66,7 +66,7 @@ export class CartService {
       subtotal += totalItemPrice;
 
       const availStock = item.shopProduct.inventory
-        ? Math.max(item.shopProduct.inventory.quantity - item.shopProduct.inventory.reservedQuantity, 0)
+        ? Math.max(item.shopProduct.inventory.quantity, 0)
         : 0;
 
       return {

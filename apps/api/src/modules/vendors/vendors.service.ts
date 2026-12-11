@@ -5,6 +5,7 @@ import {
   BadRequestException,
   Logger,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../core/database/prisma.service';
 import { RegisterVendorDto } from './dto/register-vendor.dto';
 import { UpdateVendorDto } from './dto/update-vendor.dto';
@@ -131,7 +132,7 @@ export class VendorsService {
     const limit = Math.min(Math.max(Number(query.limit) || 20, 1), 100);
     const skip = (page - 1) * limit;
 
-    const where: any = {};
+    const where: Prisma.VendorWhereInput = {};
     if (query.status) {
       where.verificationStatus = query.status;
     }
@@ -295,14 +296,21 @@ export class VendorsService {
       throw new BadRequestException('Only approved vendors can manage delivery staff.');
     }
 
-    // 2. Find or create user record for staff
-    let staffUser = await this.prisma.user.findUnique({ where: { phone: dto.phone } });
+    // 2. Find or create user record for staff using composite (phone, role) key
+    let staffUser = await this.prisma.user.findUnique({
+      where: {
+        phone_role: {
+          phone: dto.phone,
+          role: UserRole.VENDOR,
+        },
+      },
+    });
     if (!staffUser) {
       staffUser = await this.prisma.user.create({
         data: {
           phone: dto.phone,
           name: dto.name,
-          role: UserRole.CUSTOMER,
+          role: UserRole.VENDOR,
         },
       });
     }

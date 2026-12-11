@@ -17,11 +17,16 @@ import { UpdateShopProductDto } from './dto/update-shop-product.dto';
 import { FilterProductsDto } from './dto/filter-products.dto';
 import { BulkImportProductsDto } from './dto/bulk-import-products.dto';
 import { CurrentUser, AuthenticatedUser } from '../auth/decorators/current-user.decorator';
+import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { ResourceOwnershipGuard } from '../auth/guards/resource-ownership.guard';
+import { UserRole } from '@yourmart/shared-types';
 
 @ApiTags('Vendor Self-Service — Products')
 @Controller('vendor/shops/:shopId/products')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, ResourceOwnershipGuard)
+@Roles(UserRole.VENDOR)
 @ApiBearerAuth()
 export class VendorProductsController {
   constructor(private readonly productsService: ProductsService) {}
@@ -42,11 +47,17 @@ export class VendorProductsController {
 
   @Get()
   @ApiOperation({ summary: 'List and filter all products in this shop for the merchant' })
-  @ApiResponse({ status: 200, description: 'List of shop products' })
+  @ApiResponse({ status: 200, description: 'Paginated list of shop products' })
+  @ApiResponse({ status: 403, description: 'You do not own this shop' })
   async listProducts(
     @Param('shopId') shopId: string,
+    @CurrentUser() user: AuthenticatedUser,
     @Query() filters: FilterProductsDto,
   ) {
+    if (!user.vendorId) {
+      throw new UnauthorizedException('No vendor account linked to this user');
+    }
+    await this.productsService.verifyShopOwnership(shopId, user.vendorId);
     return await this.productsService.listShopProducts(shopId, filters);
   }
 

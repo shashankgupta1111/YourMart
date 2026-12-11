@@ -31,7 +31,7 @@ describe('InventoryService', () => {
   });
 
   describe('getStock', () => {
-    it('should compute effective stock and identify low stock', async () => {
+    it('should treat quantity as already-available unreserved stock (no double subtraction)', async () => {
       mockPrisma.inventory.findUnique.mockResolvedValue({
         shopProductId: 'sp-1',
         quantity: 10,
@@ -40,6 +40,20 @@ describe('InventoryService', () => {
 
       const stock = await service.getStock('sp-1');
       expect(stock.quantity).toBe(10);
+      expect(stock.reservedQuantity).toBe(6);
+      expect(stock.effectiveStock).toBe(10);
+      expect(stock.isLowStock).toBe(false);
+    });
+
+    it('should identify low stock when available quantity is at or below 5', async () => {
+      mockPrisma.inventory.findUnique.mockResolvedValue({
+        shopProductId: 'sp-2',
+        quantity: 4,
+        reservedQuantity: 6,
+      });
+
+      const stock = await service.getStock('sp-2');
+      expect(stock.quantity).toBe(4);
       expect(stock.reservedQuantity).toBe(6);
       expect(stock.effectiveStock).toBe(4);
       expect(stock.isLowStock).toBe(true); // <= 5

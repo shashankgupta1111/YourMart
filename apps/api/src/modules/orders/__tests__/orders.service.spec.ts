@@ -201,6 +201,21 @@ describe('OrdersService', () => {
         service.updateStatus('order-1', OrderStatus.ACCEPTED, 'vendor-intruder', 'VENDOR'),
       ).rejects.toThrow(ForbiddenException);
     });
+
+    it('should forbid non-owner vendor from rejecting order', async () => {
+      mockPrisma.order.findUnique.mockResolvedValue({
+        id: 'order-1',
+        status: OrderStatus.PENDING,
+        userId: 'cust-1',
+        shop: { vendorId: 'vendor-b' },
+        items: [{ shopProductId: 'sp-1', quantity: 1 }],
+      });
+
+      await expect(
+        service.updateStatus('order-1', OrderStatus.REJECTED, 'vendor-a', 'VENDOR', 'Not my shop'),
+      ).rejects.toThrow(ForbiddenException);
+      expect(mockInventoryService.releaseStockBatch).not.toHaveBeenCalled();
+    });
   });
 
   describe('getOrderById', () => {
@@ -233,6 +248,29 @@ describe('OrdersService', () => {
 
       const order = await service.getOrderById('order-1', 'customer-owner', UserRole.CUSTOMER);
       expect(order.id).toBe('order-1');
+    });
+
+    it('should throw ForbiddenException if Vendor A tries to read Vendor B order', async () => {
+      mockPrisma.order.findUnique.mockResolvedValue({
+        id: 'order-b',
+        userId: 'customer-1',
+        shop: { vendorId: 'vendor-b' },
+      });
+
+      await expect(
+        service.getOrderById('order-b', 'vendor-a', UserRole.VENDOR),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('should return order if Vendor A owns the shop for the order', async () => {
+      mockPrisma.order.findUnique.mockResolvedValue({
+        id: 'order-a',
+        userId: 'customer-1',
+        shop: { vendorId: 'vendor-a' },
+      });
+
+      const order = await service.getOrderById('order-a', 'vendor-a', UserRole.VENDOR);
+      expect(order.id).toBe('order-a');
     });
   });
 });

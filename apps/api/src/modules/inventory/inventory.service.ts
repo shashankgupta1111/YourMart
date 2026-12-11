@@ -34,12 +34,12 @@ export class InventoryService {
       throw new NotFoundException(`Inventory for shop product ${shopProductId} not found`);
     }
 
-    const effectiveStock = inv.quantity - inv.reservedQuantity;
+    const effectiveStock = Math.max(inv.quantity, 0);
     return {
       shopProductId,
       quantity: inv.quantity,
       reservedQuantity: inv.reservedQuantity,
-      effectiveStock: Math.max(effectiveStock, 0),
+      effectiveStock,
       isLowStock: effectiveStock <= 5,
     };
   }
@@ -69,12 +69,12 @@ export class InventoryService {
       create: { shopProductId, quantity: newQuantity, reservedQuantity: 0 },
     });
 
-    const effectiveStock = updated.quantity - updated.reservedQuantity;
+    const effectiveStock = Math.max(updated.quantity, 0);
     return {
       shopProductId,
       quantity: updated.quantity,
       reservedQuantity: updated.reservedQuantity,
-      effectiveStock: Math.max(effectiveStock, 0),
+      effectiveStock,
       isLowStock: effectiveStock <= 5,
     };
   }
@@ -217,7 +217,7 @@ export class InventoryService {
       price: inv.shopProduct.price,
       quantity: inv.quantity,
       reservedQuantity: inv.reservedQuantity,
-      effectiveStock: Math.max(inv.quantity - inv.reservedQuantity, 0),
+      effectiveStock: Math.max(inv.quantity, 0),
       isLowStock: true,
     }));
   }
@@ -253,8 +253,8 @@ export class InventoryService {
       price: inv.shopProduct.price,
       quantity: inv.quantity,
       reservedQuantity: inv.reservedQuantity,
-      effectiveStock: Math.max(inv.quantity - inv.reservedQuantity, 0),
-      isLowStock: inv.quantity - inv.reservedQuantity <= 5,
+      effectiveStock: Math.max(inv.quantity, 0),
+      isLowStock: Math.max(inv.quantity, 0) <= 5,
     }));
   }
 }

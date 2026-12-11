@@ -15,10 +15,11 @@ import { UploadDocumentDto } from './dto/upload-document.dto';
 import { CreateStaffDto } from './dto/create-staff.dto';
 import { CurrentUser, AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ResourceOwnershipGuard } from '../auth/guards/resource-ownership.guard';
 
 @ApiTags('Vendor Self-Service')
 @Controller('vendor')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, ResourceOwnershipGuard)
 @ApiBearerAuth()
 export class VendorsController {
   constructor(private readonly vendorsService: VendorsService) {}

@@ -107,7 +107,7 @@ export class CheckoutService {
       subtotal += itemTotal;
 
       const availStock = item.shopProduct.inventory
-        ? item.shopProduct.inventory.quantity - item.shopProduct.inventory.reservedQuantity
+        ? Math.max(item.shopProduct.inventory.quantity, 0)
         : 0;
 
       if (availStock < item.quantity) {

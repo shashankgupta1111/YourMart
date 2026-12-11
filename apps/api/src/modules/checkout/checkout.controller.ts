@@ -13,10 +13,11 @@ import { CheckoutPreviewDto } from './dto/checkout-preview.dto';
 import { CreateOrderDto } from '../orders/dto/create-order.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ResourceOwnershipGuard } from '../auth/guards/resource-ownership.guard';
 
 @ApiTags('Checkout & Order Placement')
 @Controller('checkout')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, ResourceOwnershipGuard)
 @ApiBearerAuth()
 export class CheckoutController {
   constructor(

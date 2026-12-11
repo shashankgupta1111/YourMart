@@ -128,6 +128,28 @@ describe('CheckoutService', () => {
       ).rejects.toThrow(ConflictException);
     });
 
+    it('should not double-subtract reservedQuantity when checking available shelf stock', async () => {
+      // 2 units left on shelf while 5 units are reserved by other in-flight checkouts -> requesting 2 must succeed
+      mockPrisma.cart.findFirst.mockResolvedValue({
+        shop: baseShop,
+        items: [
+          {
+            ...baseItem,
+            quantity: 2,
+            shopProduct: {
+              ...baseItem.shopProduct,
+              inventory: { quantity: 2, reservedQuantity: 5 },
+            },
+          },
+        ],
+      });
+      mockPrisma.address.findUnique.mockResolvedValue(baseAddress);
+
+      const result = await service.calculatePreview('user-1', { addressId: 'addr-1' });
+      expect(result.subtotal).toBe(300);
+      expect(result.items[0]?.quantity).toBe(2);
+    });
+
     it('should throw BadRequestException if subtotal is below minimum order amount', async () => {
       mockPrisma.cart.findFirst.mockResolvedValue({
         shop: { ...baseShop, minOrderAmount: 500 }, // min 500
