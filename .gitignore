@@ -1,19 +1,22 @@
 # Dependencies
-node_modules
-.pnpm-store
+node_modules/
+.pnpm-store/
+.pnp
+.pnp.*
 
-# Build outputs
-dist
-build
-.next
-out
+# Build & TypeScript outputs
+dist/
+build/
+.next/
+out/
+*.tsbuildinfo
+.turbo/
+.eslintcache
 
 # Environment variables
 .env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
+.env.*
+!.env.example
 
 # Logs
 npm-debug.log*
@@ -22,26 +25,64 @@ yarn-error.log*
 pnpm-debug.log*
 *.log
 
-# Mobile OS
-ios/Pods
-**/Pods
-ios/build
-**/build
-android/app/build
-android/.gradle
-**/.gradle
+# Mobile — iOS / Xcode / CocoaPods
+**/ios/Pods/
+**/ios/build/
+**/.xcode.env.local
+**/xcuserdata/
+**/DerivedData/
+*.pbxuser
+!default.pbxuser
+*.mode1v3
+!default.mode1v3
+*.mode2v3
+!default.mode2v3
+*.perspectivev3
+!default.perspectivev3
+*.xcarchive
+*.hmap
 *.ipa
+*.dSYM.zip
+*.dSYM
+
+# Mobile — Android / Gradle / Metro
+**/android/app/build/
+**/android/build/
+**/.gradle/
+**/.cxx/
+**/android/local.properties
 *.apk
 *.aab
+*.ap_
+*.hprof
+.metro-health-check*
+.expo/
 
-# Testing & Coverage
-coverage
-.nyc_output
+# Signing keys & certificates (debug.keystore excluded)
+*.jks
+*.p12
+*.mobileprovision
+**/release.keystore
+
+# Testing, coverage & E2E artifacts
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+blob-report/
+.playwright-cache/
+apps/**/artifacts/
+
+# Database backups & dumps
+backups/
+*.sql.gz
+*.dump
 
 # IDE & OS
 .DS_Store
-.vscode
-.idea
+Thumbs.db
+.vscode/
+.idea/
 *.suo
 *.ntvs*
 *.njsproj
@@ -50,5 +91,3 @@ coverage
 
 # Release artifacts
 releases/
-*.aab
-
