@@ -5,16 +5,26 @@ import {
   ConflictException,
   BadRequestException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../core/database/prisma.service';
+import { RealtimeService } from '../realtime/realtime.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import {
   UpdateAvailabilityDto,
   UpdateLocationDto,
   VerifyDeliveryOtpDto,
   RegisterPartnerDto,
 } from './dto';
-import { DeliveryMode, DeliveryStatus, OrderStatus, PaymentMethod, PaymentStatus } from '@yourmart/shared-types';
+import {
+  DeliveryMode,
+  DeliveryStatus,
+  OrderStatus,
+  PaymentMethod,
+  PaymentStatus,
+  UserRole,
+} from '@yourmart/shared-types';
 
 const DEFAULT_DISPATCH_RADIUS_KM = 15;
 
@@ -63,7 +73,11 @@ export interface NearbyOnlinePartner {
 export class DeliveryService {
   private readonly logger = new Logger(DeliveryService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly realtimeService?: RealtimeService,
+    @Optional() private readonly notificationsService?: NotificationsService,
+  ) {}
 
   /**
    * Get or create delivery partner profile for a user
@@ -327,7 +341,7 @@ export class DeliveryService {
       throw new ForbiddenException('Delivery partner KYC pending approval.');
     }
 
-    return await this.prisma.$transaction(async (tx) => {
+    const accepted = await this.prisma.$transaction(async (tx) => {
       // 1. Fetch delivery with atomic concurrency guard
       const delivery = await tx.delivery.findUnique({
         where: { id: deliveryId },
@@ -348,7 +362,7 @@ export class DeliveryService {
       const otp = delivery.otp || Math.floor(100000 + Math.random() * 900000).toString();
 
       // 3. Update Delivery to ASSIGNED
-      const updatedDelivery = await tx.delivery.update({
+      await tx.delivery.update({
         where: { id: deliveryId },
         data: {
           status: DeliveryStatus.ASSIGNED,
@@ -398,6 +412,22 @@ export class DeliveryService {
         },
       });
     });
+
+    if (accepted?.order) {
+      await this.dispatchDeliveryOrderEvent({
+        deliveryId,
+        orderId: accepted.orderId,
+        orderNumber: accepted.order.orderNumber,
+        shopId: accepted.order.shopId,
+        userId: accepted.order.userId,
+        status: OrderStatus.ASSIGNED,
+        title: `Driver assigned for order #${accepted.order.orderNumber}`,
+        body: 'A delivery partner has accepted your order and is heading to the shop.',
+        type: 'DELIVERY_ASSIGNED',
+      });
+    }
+
+    return accepted;
   }
 
   /**
@@ -422,8 +452,8 @@ export class DeliveryService {
       throw new BadRequestException(`Cannot pick up order in status ${delivery.status}`);
     }
 
-    return await this.prisma.$transaction(async (tx) => {
-      const updated = await tx.delivery.update({
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const updatedDelivery = await tx.delivery.update({
         where: { id: deliveryId },
         data: {
           status: DeliveryStatus.PICKED_UP,
@@ -446,8 +476,24 @@ export class DeliveryService {
       });
 
       this.logger.log(`[ORDER PICKED UP] Delivery ${deliveryId} out for delivery`);
-      return updated;
+      return updatedDelivery;
     });
+
+    if (delivery.order) {
+      await this.dispatchDeliveryOrderEvent({
+        deliveryId,
+        orderId: delivery.orderId,
+        orderNumber: delivery.order.orderNumber,
+        shopId: delivery.order.shopId,
+        userId: delivery.order.userId,
+        status: OrderStatus.OUT_FOR_DELIVERY,
+        title: `Order #${delivery.order.orderNumber} is out for delivery`,
+        body: 'Your order has been picked up and is on its way to you.',
+        type: 'ORDER_OUT_FOR_DELIVERY',
+      });
+    }
+
+    return updated;
   }
 
   /**
@@ -472,10 +518,10 @@ export class DeliveryService {
       throw new BadRequestException('Invalid delivery OTP. Please verify the 6-digit code with the customer.');
     }
 
-    return await this.prisma.$transaction(async (tx) => {
+    const updated = await this.prisma.$transaction(async (tx) => {
       const deliveredAt = new Date();
 
-      const updated = await tx.delivery.update({
+      const updatedDelivery = await tx.delivery.update({
         where: { id: deliveryId },
         data: {
           status: DeliveryStatus.DELIVERED,
@@ -514,8 +560,24 @@ export class DeliveryService {
       });
 
       this.logger.log(`[DELIVERED] Order ${delivery.order.orderNumber} delivered successfully by partner ${partner.id}`);
-      return updated;
+      return updatedDelivery;
     });
+
+    if (delivery.order) {
+      await this.dispatchDeliveryOrderEvent({
+        deliveryId,
+        orderId: delivery.orderId,
+        orderNumber: delivery.order.orderNumber,
+        shopId: delivery.order.shopId,
+        userId: delivery.order.userId,
+        status: OrderStatus.DELIVERED,
+        title: `Order #${delivery.order.orderNumber} delivered`,
+        body: 'Your order has been delivered. Thank you for shopping with YourMart!',
+        type: 'ORDER_DELIVERED',
+      });
+    }
+
+    return updated;
   }
 
   /**
@@ -541,6 +603,28 @@ export class DeliveryService {
         lastLocationAt: new Date(),
       },
     });
+
+    if (this.realtimeService) {
+      try {
+        const deliveryRef = await this.prisma.delivery.findUnique({
+          where: { id: deliveryId },
+          select: { orderId: true },
+        });
+        await this.realtimeService.emitDeliveryLocationUpdated({
+          deliveryId,
+          orderId: deliveryRef?.orderId,
+          partnerId: partner.id,
+          latitude: dto.latitude,
+          longitude: dto.longitude,
+          heading: dto.heading ?? null,
+        });
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        this.logger.warn(
+          `Failed to emit delivery:location_updated for delivery ${deliveryId}: ${message}`,
+        );
+      }
+    }
 
     return trackingEvent;
   }
@@ -668,5 +752,56 @@ export class DeliveryService {
       },
       orderBy: { id: 'desc' },
     });
+  }
+
+  private async dispatchDeliveryOrderEvent(params: {
+    deliveryId: string;
+    orderId: string;
+    orderNumber: string;
+    shopId: string;
+    userId: string;
+    status: OrderStatus;
+    title: string;
+    body: string;
+    type: string;
+  }): Promise<void> {
+    try {
+      await this.realtimeService?.emitOrderStatusChanged({
+        orderId: params.orderId,
+        orderNumber: params.orderNumber,
+        shopId: params.shopId,
+        userId: params.userId,
+        deliveryId: params.deliveryId,
+        status: params.status,
+        actor: 'DELIVERY_PARTNER',
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.warn(
+        `Failed to emit realtime delivery status for order ${params.orderId}: ${message}`,
+      );
+    }
+
+    try {
+      await this.notificationsService?.createAndSend({
+        userId: params.userId,
+        accountType: UserRole.CUSTOMER,
+        title: params.title,
+        body: params.body,
+        type: params.type,
+        data: {
+          orderId: params.orderId,
+          orderNumber: params.orderNumber,
+          deliveryId: params.deliveryId,
+          status: params.status,
+          route: `yourmart://customer/orders/${params.orderId}`,
+        },
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.warn(
+        `Failed to send delivery notification for order ${params.orderId}: ${message}`,
+      );
+    }
   }
 }

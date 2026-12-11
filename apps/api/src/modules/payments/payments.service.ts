@@ -4,13 +4,17 @@ import {
   BadRequestException,
   UnauthorizedException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../core/database/prisma.service';
+import { QUEUE_NAMES, QueueService } from '../../core/queues/queue.service';
 import { InventoryService } from '../inventory/inventory.service';
+import { RealtimeService } from '../realtime/realtime.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { RazorpayService } from './razorpay.service';
 import { VerifyPaymentDto, CreateRefundDto } from './dto';
-import { PaymentStatus, OrderStatus } from '@yourmart/shared-types';
+import { PaymentStatus, OrderStatus, UserRole } from '@yourmart/shared-types';
 
 export interface RazorpayWebhookPaymentEntity {
   id?: string;
@@ -69,6 +73,9 @@ export class PaymentsService {
     private readonly prisma: PrismaService,
     private readonly razorpayService: RazorpayService,
     private readonly inventoryService: InventoryService,
+    @Optional() private readonly queueService?: QueueService,
+    @Optional() private readonly realtimeService?: RealtimeService,
+    @Optional() private readonly notificationsService?: NotificationsService,
   ) {}
 
   /**
@@ -188,7 +195,7 @@ export class PaymentsService {
       throw new UnauthorizedException('You do not own this order');
     }
 
-    return await this.prisma.$transaction(async (tx) => {
+    const verifiedResult = await this.prisma.$transaction(async (tx) => {
       // Find matching payment record
       const payment = await tx.payment.findFirst({
         where: {
@@ -253,6 +260,17 @@ export class PaymentsService {
         paymentStatus: PaymentStatus.COMPLETED,
       };
     });
+
+    await this.dispatchPaymentSettledSideEffects({
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      shopId: order.shopId,
+      userId: order.userId,
+      paymentStatus: PaymentStatus.COMPLETED,
+      provider: 'RAZORPAY',
+    });
+
+    return verifiedResult;
   }
 
   /**
@@ -298,6 +316,15 @@ export class PaymentsService {
     const eventType = payload.event;
     this.logger.log(`[WEBHOOK RECEIVED] Processing event: ${eventType} (${eventId})`);
 
+    let settledPaymentEvent: {
+      orderId: string;
+      orderNumber?: string;
+      shopId?: string;
+      userId?: string;
+      paymentId?: string;
+      paymentStatus: PaymentStatus;
+    } | null = null;
+
     try {
       await this.prisma.$transaction(async (tx) => {
         if (eventType === 'order.paid' || eventType === 'payment.captured') {
@@ -335,6 +362,15 @@ export class PaymentsService {
                 where: { id: payment.orderId },
                 data: { paymentStatus: PaymentStatus.COMPLETED },
               });
+
+              settledPaymentEvent = {
+                orderId: payment.orderId,
+                orderNumber: payment.order?.orderNumber,
+                shopId: payment.order?.shopId,
+                userId: payment.order?.userId,
+                paymentId: payment.id,
+                paymentStatus: PaymentStatus.COMPLETED,
+              };
 
               this.logger.log(
                 `[WEBHOOK APPLIED] Order payment marked COMPLETED for Razorpay Order ${rzpOrderId}`,
@@ -380,6 +416,20 @@ export class PaymentsService {
         return { status: 'already_processed', eventId };
       }
       throw err;
+    }
+
+    if (settledPaymentEvent) {
+      await this.dispatchPaymentSettledSideEffects({
+        ...(settledPaymentEvent as {
+          orderId: string;
+          orderNumber?: string;
+          shopId?: string;
+          userId?: string;
+          paymentId?: string;
+          paymentStatus: PaymentStatus;
+        }),
+        provider: 'RAZORPAY',
+      });
     }
 
     return { status: 'ok', eventId };
@@ -674,5 +724,69 @@ export class PaymentsService {
     }
 
     return payment;
+  }
+
+  private async dispatchPaymentSettledSideEffects(params: {
+    orderId: string;
+    orderNumber?: string;
+    shopId?: string;
+    userId?: string;
+    paymentId?: string;
+    paymentStatus: PaymentStatus;
+    provider?: string;
+  }): Promise<void> {
+    if (params.paymentStatus === PaymentStatus.COMPLETED) {
+      try {
+        await this.queueService?.removeJob(
+          QUEUE_NAMES.STOCK_RESERVATIONS,
+          `expire-order-${params.orderId}`,
+        );
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        this.logger.warn(
+          `Failed to cancel reservation expiry job for order ${params.orderId}: ${message}`,
+        );
+      }
+    }
+
+    try {
+      await this.realtimeService?.emitPaymentStatusChanged({
+        orderId: params.orderId,
+        orderNumber: params.orderNumber,
+        shopId: params.shopId,
+        userId: params.userId,
+        paymentId: params.paymentId,
+        paymentStatus: params.paymentStatus,
+        provider: params.provider,
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.warn(
+        `Failed to emit payment:status_changed for order ${params.orderId}: ${message}`,
+      );
+    }
+
+    if (params.userId && params.paymentStatus === PaymentStatus.COMPLETED) {
+      try {
+        await this.notificationsService?.createAndSend({
+          userId: params.userId,
+          accountType: UserRole.CUSTOMER,
+          title: `Payment confirmed for #${params.orderNumber ?? params.orderId}`,
+          body: 'Your payment has been received and your order is confirmed.',
+          type: 'PAYMENT_COMPLETED',
+          data: {
+            orderId: params.orderId,
+            orderNumber: params.orderNumber,
+            paymentStatus: params.paymentStatus,
+            route: `yourmart://customer/orders/${params.orderId}`,
+          },
+        });
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        this.logger.warn(
+          `Failed to send payment notification for order ${params.orderId}: ${message}`,
+        );
+      }
+    }
   }
 }

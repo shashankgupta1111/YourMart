@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from './core/database/database.module';
 import { RedisModule } from './core/redis/redis.module';
+import { QueuesModule } from './core/queues/queues.module';
 import { HealthModule } from './core/health/health.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { CategoriesModule } from './modules/categories/categories.module';
@@ -17,11 +18,16 @@ import { SubscriptionsModule } from './modules/subscriptions/subscriptions.modul
 import { DeliveryModule } from './modules/delivery/delivery.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { StorageModule } from './modules/storage/storage.module';
+import { RealtimeModule } from './modules/realtime/realtime.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 
 @Module({
   imports: [
     DatabaseModule,
     RedisModule,
+    QueuesModule,
+    RealtimeModule,
+    NotificationsModule,
     HealthModule,
     AuthModule,
     CategoriesModule,

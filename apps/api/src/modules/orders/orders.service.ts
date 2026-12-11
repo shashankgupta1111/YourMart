@@ -6,11 +6,15 @@ import {
   ConflictException,
   Logger,
   Inject,
+  Optional,
   forwardRef,
 } from '@nestjs/common';
 import { PrismaService } from '../../core/database/prisma.service';
+import { QUEUE_NAMES, QueueService } from '../../core/queues/queue.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { CheckoutService } from '../checkout/checkout.service';
+import { RealtimeService } from '../realtime/realtime.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { STOCK_RESERVATION_TTL_MINUTES } from '@yourmart/shared-constants';
 import { generateOrderNumber } from '@yourmart/shared-utils';
@@ -43,6 +47,9 @@ export class OrdersService {
     private readonly inventoryService: InventoryService,
     @Inject(forwardRef(() => CheckoutService))
     private readonly checkoutService: CheckoutService,
+    @Optional() private readonly queueService?: QueueService,
+    @Optional() private readonly realtimeService?: RealtimeService,
+    @Optional() private readonly notificationsService?: NotificationsService,
   ) {}
 
   /**
@@ -58,7 +65,7 @@ export class OrdersService {
     const orderNumber = generateOrderNumber();
 
     // 2. Perform atomic stock reservation and order creation within a Prisma transaction
-    return await this.prisma.$transaction(async (tx) => {
+    const createdOrder = await this.prisma.$transaction(async (tx) => {
       // Step A: Atomically reserve stock in inventory table
       await this.inventoryService.reserveStockBatch(
         calc.items.map((i) => ({ shopProductId: i.shopProductId, quantity: i.quantity })),
@@ -136,13 +143,28 @@ export class OrdersService {
         where: { id: order.id },
         include: {
           items: true,
-          shop: { select: { id: true, name: true, street: true, city: true } },
+          shop: {
+            select: {
+              id: true,
+              name: true,
+              street: true,
+              city: true,
+              vendorId: true,
+              vendor: { select: { userId: true } },
+            },
+          },
           address: true,
           payments: true,
           statusHistory: { orderBy: { createdAt: 'asc' } },
         },
       });
     });
+
+    if (createdOrder) {
+      await this.dispatchOrderCreatedSideEffects(createdOrder, calc.shopId, userId, dto.paymentMethod);
+    }
+
+    return createdOrder;
   }
 
   /**
@@ -159,7 +181,11 @@ export class OrdersService {
       where: { id: orderId },
       include: {
         items: true,
-        shop: true,
+        shop: {
+          include: {
+            vendor: { select: { userId: true } },
+          },
+        },
       },
     });
 
@@ -195,7 +221,7 @@ export class OrdersService {
       }
     }
 
-    return await this.prisma.$transaction(async (tx) => {
+    const updated = await this.prisma.$transaction(async (tx) => {
       const stockItems = order.items.map((i) => ({
         shopProductId: i.shopProductId,
         quantity: i.quantity,
@@ -237,7 +263,7 @@ export class OrdersService {
       }
 
       // Update Order status
-      const updated = await tx.order.update({
+      const updatedOrder = await tx.order.update({
         where: { id: orderId },
         data: { status: nextStatus },
       });
@@ -252,8 +278,22 @@ export class OrdersService {
         },
       });
 
-      return updated;
+      return updatedOrder;
     });
+
+    await this.dispatchOrderStatusSideEffects({
+      orderId,
+      orderNumber: order.orderNumber,
+      shopId: order.shopId,
+      userId: order.userId,
+      vendorUserId: (order.shop as { vendor?: { userId?: string } } | null)?.vendor?.userId,
+      previousStatus: currentStatus,
+      nextStatus,
+      actorRole,
+      reason,
+    });
+
+    return updated;
   }
 
   /**
@@ -364,5 +404,153 @@ export class OrdersService {
         totalPages: Math.ceil(total / limit),
       },
     };
+  }
+
+  private async dispatchOrderCreatedSideEffects(
+    order: {
+      id: string;
+      orderNumber: string;
+      totalAmount: unknown;
+      status: string;
+      shop?: { vendor?: { userId?: string } | null } | null;
+    },
+    shopId: string,
+    userId: string,
+    paymentMethod: PaymentMethod,
+  ): Promise<void> {
+    try {
+      await this.queueService?.enqueue(
+        QUEUE_NAMES.STOCK_RESERVATIONS,
+        `expire-order-${order.id}`,
+        { orderId: order.id },
+        { delayMs: STOCK_RESERVATION_TTL_MINUTES * 60_000 },
+      );
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.warn(`Failed to enqueue stock reservation expiry for order ${order.id}: ${message}`);
+    }
+
+    try {
+      await this.realtimeService?.emitOrderCreated({
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        shopId,
+        userId,
+        status: order.status,
+        totalAmount: Number(order.totalAmount),
+        paymentMethod,
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.warn(`Failed to emit order:created for order ${order.id}: ${message}`);
+    }
+
+    const vendorUserId = order.shop?.vendor?.userId;
+    if (vendorUserId) {
+      try {
+        await this.notificationsService?.createAndSend({
+          userId: vendorUserId,
+          accountType: UserRole.VENDOR,
+          title: `New order #${order.orderNumber}`,
+          body: `You received a new order worth ₹${Number(order.totalAmount).toFixed(2)}.`,
+          type: 'ORDER_CREATED',
+          data: {
+            orderId: order.id,
+            orderNumber: order.orderNumber,
+            shopId,
+            route: `yourmart://vendor/orders/${order.id}`,
+          },
+        });
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        this.logger.warn(`Failed to send vendor notification for order ${order.id}: ${message}`);
+      }
+    }
+  }
+
+  private async dispatchOrderStatusSideEffects(params: {
+    orderId: string;
+    orderNumber: string;
+    shopId: string;
+    userId: string;
+    vendorUserId?: string;
+    previousStatus: OrderStatus;
+    nextStatus: OrderStatus;
+    actorRole: string;
+    reason?: string;
+  }): Promise<void> {
+    if (
+      params.nextStatus === OrderStatus.ACCEPTED ||
+      params.nextStatus === OrderStatus.REJECTED ||
+      params.nextStatus === OrderStatus.CANCELLED
+    ) {
+      try {
+        await this.queueService?.removeJob(
+          QUEUE_NAMES.STOCK_RESERVATIONS,
+          `expire-order-${params.orderId}`,
+        );
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        this.logger.warn(`Failed to remove expiry job for order ${params.orderId}: ${message}`);
+      }
+    }
+
+    try {
+      await this.realtimeService?.emitOrderStatusChanged({
+        orderId: params.orderId,
+        orderNumber: params.orderNumber,
+        shopId: params.shopId,
+        userId: params.userId,
+        previousStatus: params.previousStatus,
+        status: params.nextStatus,
+        actor: params.actorRole,
+        reason: params.reason,
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.warn(`Failed to emit order:status_changed for order ${params.orderId}: ${message}`);
+    }
+
+    try {
+      await this.notificationsService?.createAndSend({
+        userId: params.userId,
+        accountType: UserRole.CUSTOMER,
+        title: `Order #${params.orderNumber} ${params.nextStatus.toLowerCase().replace(/_/g, ' ')}`,
+        body:
+          params.reason ||
+          `Your order status has been updated to ${params.nextStatus.replace(/_/g, ' ')}.`,
+        type: 'ORDER_STATUS_CHANGED',
+        data: {
+          orderId: params.orderId,
+          orderNumber: params.orderNumber,
+          status: params.nextStatus,
+          route: `yourmart://customer/orders/${params.orderId}`,
+        },
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.warn(`Failed to notify customer for order ${params.orderId}: ${message}`);
+    }
+
+    if (params.actorRole === 'CUSTOMER' && params.vendorUserId) {
+      try {
+        await this.notificationsService?.createAndSend({
+          userId: params.vendorUserId,
+          accountType: UserRole.VENDOR,
+          title: `Order #${params.orderNumber} ${params.nextStatus.toLowerCase()}`,
+          body: params.reason || `Customer updated order #${params.orderNumber} to ${params.nextStatus}.`,
+          type: 'ORDER_STATUS_CHANGED',
+          data: {
+            orderId: params.orderId,
+            orderNumber: params.orderNumber,
+            status: params.nextStatus,
+            route: `yourmart://vendor/orders/${params.orderId}`,
+          },
+        });
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        this.logger.warn(`Failed to notify vendor for order ${params.orderId}: ${message}`);
+      }
+    }
   }
 }
