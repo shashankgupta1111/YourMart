@@ -147,4 +147,34 @@ describe('InventoryService', () => {
       expect(mockPrisma.$executeRaw).toHaveBeenCalled();
     });
   });
+
+  describe('restockCommittedBatch', () => {
+    it('should increment shelf quantity only without touching reserved_quantity', async () => {
+      mockPrisma.$executeRaw.mockResolvedValue(1);
+
+      const success = await service.restockCommittedBatch([
+        { shopProductId: 'sp-1', quantity: 3 },
+        { shopProductId: 'sp-2', quantity: 1 },
+      ]);
+
+      expect(success).toBe(true);
+      expect(mockPrisma.$executeRaw).toHaveBeenCalledTimes(2);
+      const sqlTemplate = mockPrisma.$executeRaw.mock.calls[0][0].join(' ');
+      expect(sqlTemplate).toContain('quantity = quantity +');
+      expect(sqlTemplate).not.toContain('reserved_quantity');
+    });
+
+    it('should use external transaction when provided', async () => {
+      const externalTx = { $executeRaw: jest.fn().mockResolvedValue(1) } as any;
+
+      const success = await service.restockCommittedBatch(
+        [{ shopProductId: 'sp-1', quantity: 2 }],
+        externalTx,
+      );
+
+      expect(success).toBe(true);
+      expect(externalTx.$executeRaw).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+    });
+  });
 });

@@ -12,6 +12,7 @@ import { PrismaService } from '../../core/database/prisma.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { CheckoutService } from '../checkout/checkout.service';
 import { CreateOrderDto } from './dto/create-order.dto';
+import { STOCK_RESERVATION_TTL_MINUTES } from '@yourmart/shared-constants';
 import { generateOrderNumber } from '@yourmart/shared-utils';
 import {
   OrderStatus,
@@ -65,6 +66,9 @@ export class OrdersService {
       );
 
       // Step B: Create immutable Order record
+      const reservationExpiresAt = new Date(
+        Date.now() + STOCK_RESERVATION_TTL_MINUTES * 60_000,
+      );
       const order = await tx.order.create({
         data: {
           orderNumber,
@@ -85,6 +89,7 @@ export class OrdersService {
           discountAmount: calc.discountAmount,
           totalAmount: calc.totalAmount,
           customerNotes: dto.customerNotes,
+          reservationExpiresAt,
         },
       });
 
@@ -191,16 +196,44 @@ export class OrdersService {
     }
 
     return await this.prisma.$transaction(async (tx) => {
-      // If order is REJECTED or CANCELLED, atomically release reserved stock back to shelves
+      const stockItems = order.items.map((i) => ({
+        shopProductId: i.shopProductId,
+        quantity: i.quantity,
+      }));
+
+      // On PENDING -> ACCEPTED for COD orders, atomically commit reserved stock once
+      if (
+        currentStatus === OrderStatus.PENDING &&
+        nextStatus === OrderStatus.ACCEPTED &&
+        order.paymentMethod === PaymentMethod.CASH_ON_DELIVERY
+      ) {
+        const rowsAffected: number = await tx.$executeRaw`
+          UPDATE orders
+          SET inventory_committed_at = NOW()
+          WHERE id = ${orderId}::uuid AND inventory_committed_at IS NULL
+        `;
+
+        if (rowsAffected > 0) {
+          await this.inventoryService.commitStockBatch(stockItems, tx);
+          this.logger.log(
+            `[STOCK COMMITTED] COD Order ${order.orderNumber} accepted. Reserved stock committed.`,
+          );
+        }
+      }
+
+      // If order is REJECTED or CANCELLED, release reserved stock or restock committed stock
       if (nextStatus === OrderStatus.REJECTED || nextStatus === OrderStatus.CANCELLED) {
-        await this.inventoryService.releaseStockBatch(
-          order.items.map((i) => ({
-            shopProductId: i.shopProductId,
-            quantity: i.quantity,
-          })),
-          tx,
-        );
-        this.logger.log(`[STOCK RELEASED] Order ${order.orderNumber} ${nextStatus}. Stock returned to shelf.`);
+        if (order.inventoryCommittedAt) {
+          await this.inventoryService.restockCommittedBatch(stockItems, tx);
+          this.logger.log(
+            `[STOCK RESTOCKED] Order ${order.orderNumber} ${nextStatus} after commit. Shelf stock restored.`,
+          );
+        } else {
+          await this.inventoryService.releaseStockBatch(stockItems, tx);
+          this.logger.log(
+            `[STOCK RELEASED] Order ${order.orderNumber} ${nextStatus}. Stock returned to shelf.`,
+          );
+        }
       }
 
       // Update Order status

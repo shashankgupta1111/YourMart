@@ -126,12 +126,12 @@ describe('SubscriptionsService', () => {
   });
 
   describe('checkoutSubscription', () => {
-    it('should create Razorpay order with monthly price in paise', async () => {
+    it('should create TRIAL subscription and Razorpay order with monthly price in paise', async () => {
       mockPrisma.vendor.findUnique.mockResolvedValue({ id: 'vendor-1' });
       mockPrisma.subscriptionPlan.findUnique.mockResolvedValue(mockPlan);
       mockPrisma.subscription.create.mockResolvedValue({
         id: 'sub-new',
-        status: SubscriptionStatus.ACTIVE,
+        status: SubscriptionStatus.TRIAL,
       });
 
       const checkout = await service.checkoutSubscription('vendor-1', {
@@ -139,6 +139,11 @@ describe('SubscriptionsService', () => {
         billingCycle: BillingCycle.MONTHLY,
       });
 
+      expect(mockPrisma.subscription.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          status: SubscriptionStatus.TRIAL,
+        }),
+      });
       expect(mockRazorpayService.createOrder).toHaveBeenCalledWith(
         59900,
         expect.stringContaining('SUB-vendor-1'),
@@ -148,12 +153,12 @@ describe('SubscriptionsService', () => {
       expect(checkout.amountPaise).toBe(59900);
     });
 
-    it('should create Razorpay order with annual price in paise', async () => {
+    it('should create TRIAL subscription and Razorpay order with annual price in paise', async () => {
       mockPrisma.vendor.findUnique.mockResolvedValue({ id: 'vendor-1' });
       mockPrisma.subscriptionPlan.findUnique.mockResolvedValue(mockPlan);
       mockPrisma.subscription.create.mockResolvedValue({
         id: 'sub-new',
-        status: SubscriptionStatus.ACTIVE,
+        status: SubscriptionStatus.TRIAL,
       });
 
       const checkout = await service.checkoutSubscription('vendor-1', {
@@ -161,6 +166,11 @@ describe('SubscriptionsService', () => {
         billingCycle: BillingCycle.ANNUAL,
       });
 
+      expect(mockPrisma.subscription.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          status: SubscriptionStatus.TRIAL,
+        }),
+      });
       expect(mockRazorpayService.createOrder).toHaveBeenCalledWith(
         599000,
         expect.stringContaining('SUB-vendor-1'),
@@ -171,12 +181,18 @@ describe('SubscriptionsService', () => {
   });
 
   describe('verifySubscription', () => {
-    it('should verify signature, activate subscription, record payment and invoice', async () => {
+    it('should verify signature, activate monthly subscription, and record monthlyPrice on payment and invoice', async () => {
       mockRazorpayService.verifyPaymentSignature.mockReturnValue(true);
+
+      const startAt = new Date('2026-01-01T00:00:00Z');
+      const endAt = new Date(startAt.getTime() + 30 * 24 * 60 * 60 * 1000);
 
       mockPrisma.subscription.findUnique.mockResolvedValue({
         id: 'sub-1',
         vendorId: 'vendor-1',
+        status: SubscriptionStatus.TRIAL,
+        startAt,
+        endAt,
         plan: mockPlan,
       });
       mockPrisma.subscription.update.mockResolvedValue({
@@ -187,6 +203,7 @@ describe('SubscriptionsService', () => {
       mockPrisma.subscriptionInvoice.create.mockResolvedValue({
         id: 'inv-1',
         invoiceNumber: 'INV-12345678',
+        amount: 599.0,
       });
 
       const result = await service.verifySubscription('vendor-1', {
@@ -198,8 +215,63 @@ describe('SubscriptionsService', () => {
 
       expect(result.success).toBe(true);
       expect(mockPrisma.subscription.update).toHaveBeenCalled();
-      expect(mockPrisma.subscriptionPayment.create).toHaveBeenCalled();
-      expect(mockPrisma.subscriptionInvoice.create).toHaveBeenCalled();
+      expect(mockPrisma.subscriptionPayment.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          amount: 599.0,
+          transactionId: 'pay_123',
+        }),
+      });
+      expect(mockPrisma.subscriptionInvoice.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          amount: 599.0,
+        }),
+      });
+    });
+
+    it('should verify signature, activate annual subscription, and record annualPrice on payment and invoice', async () => {
+      mockRazorpayService.verifyPaymentSignature.mockReturnValue(true);
+
+      const startAt = new Date('2026-01-01T00:00:00Z');
+      const endAt = new Date(startAt.getTime() + 365 * 24 * 60 * 60 * 1000);
+
+      mockPrisma.subscription.findUnique.mockResolvedValue({
+        id: 'sub-annual-1',
+        vendorId: 'vendor-1',
+        status: SubscriptionStatus.TRIAL,
+        startAt,
+        endAt,
+        plan: mockPlan,
+      });
+      mockPrisma.subscription.update.mockResolvedValue({
+        id: 'sub-annual-1',
+        status: SubscriptionStatus.ACTIVE,
+        plan: mockPlan,
+      });
+      mockPrisma.subscriptionInvoice.create.mockResolvedValue({
+        id: 'inv-annual-1',
+        invoiceNumber: 'INV-87654321',
+        amount: 5990.0,
+      });
+
+      const result = await service.verifySubscription('vendor-1', {
+        subscriptionId: 'sub-annual-1',
+        razorpayOrderId: 'order_rzp_sub_annual',
+        razorpayPaymentId: 'pay_annual_1',
+        razorpaySignature: 'sig_valid',
+      });
+
+      expect(result.success).toBe(true);
+      expect(mockPrisma.subscriptionPayment.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          amount: 5990.0,
+          transactionId: 'pay_annual_1',
+        }),
+      });
+      expect(mockPrisma.subscriptionInvoice.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          amount: 5990.0,
+        }),
+      });
     });
 
     it('should reject invalid cryptographic signature with UnauthorizedException', async () => {
