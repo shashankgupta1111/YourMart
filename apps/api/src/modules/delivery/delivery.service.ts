@@ -6,6 +6,7 @@ import {
   BadRequestException,
   Logger,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../core/database/prisma.service';
 import {
   UpdateAvailabilityDto,
@@ -14,7 +15,49 @@ import {
   RegisterPartnerDto,
 } from './dto';
 import { DeliveryMode, DeliveryStatus, OrderStatus, PaymentMethod, PaymentStatus } from '@yourmart/shared-types';
-import { calculateHaversineDistanceKm } from '@yourmart/shared-utils';
+
+const DEFAULT_DISPATCH_RADIUS_KM = 15;
+
+export interface AvailableDeliveryJob {
+  deliveryId: string;
+  orderId: string;
+  orderNumber: string;
+  orderStatus: string;
+  shop: {
+    name: string;
+    street: string;
+    city: string;
+  };
+  dropArea: string;
+  distanceToShopKm: number;
+  estimatedPayout: number;
+  itemCount: number;
+  createdAt: Date;
+}
+
+interface AvailableJobSpatialRow {
+  deliveryId: string;
+  orderId: string;
+  orderNumber: string;
+  orderStatus: string;
+  shopName: string;
+  shopStreet: string;
+  shopCity: string;
+  dropCity: string;
+  dropPostalCode: string;
+  distanceToShopKm: number;
+  itemCount: number;
+  createdAt: Date;
+}
+
+export interface NearbyOnlinePartner {
+  id: string;
+  userId: string;
+  vehicleType: string | null;
+  currentLat: number;
+  currentLng: number;
+  distanceKm: number;
+}
 
 @Injectable()
 export class DeliveryService {
@@ -70,13 +113,106 @@ export class DeliveryService {
   }
 
   /**
-   * Get available delivery jobs in partner vicinity (sanitizes customer PII until accepted)
+   * Get available delivery jobs in partner vicinity (sanitizes customer PII until accepted).
+   * Uses PostGIS ST_DWithin + ST_Distance when partner coordinates are available.
    */
-  async getAvailableJobs(userId: string) {
+  async getAvailableJobs(
+    userId: string,
+    radiusKm = DEFAULT_DISPATCH_RADIUS_KM,
+    limit = 20,
+  ): Promise<AvailableDeliveryJob[]> {
     const partner = await this.getOrCreatePartner(userId);
 
     if (!partner.isVerified) {
       throw new ForbiddenException('Delivery partner KYC pending approval.');
+    }
+
+    const safeLimit = Math.min(50, Math.max(1, Math.floor(limit)));
+    const partnerLat = partner.currentLat !== null && partner.currentLat !== undefined
+      ? Number(partner.currentLat)
+      : null;
+    const partnerLng = partner.currentLng !== null && partner.currentLng !== undefined
+      ? Number(partner.currentLng)
+      : null;
+
+    if (
+      partnerLat !== null &&
+      partnerLng !== null &&
+      Number.isFinite(partnerLat) &&
+      Number.isFinite(partnerLng)
+    ) {
+      const radiusMeters = (Number(radiusKm) || DEFAULT_DISPATCH_RADIUS_KM) * 1000;
+      const rows = await this.prisma.$queryRaw<AvailableJobSpatialRow[]>(Prisma.sql`
+        SELECT
+          d.id AS "deliveryId",
+          d.order_id AS "orderId",
+          o.order_number AS "orderNumber",
+          o.status::text AS "orderStatus",
+          s.name AS "shopName",
+          s.street AS "shopStreet",
+          s.city AS "shopCity",
+          a.city AS "dropCity",
+          a.postal_code AS "dropPostalCode",
+          ROUND(
+            (
+              ST_Distance(
+                s.location,
+                ST_SetSRID(ST_MakePoint(${partnerLng}::double precision, ${partnerLat}::double precision), 4326)::geography
+              ) / 1000.0
+            )::numeric,
+            1
+          )::double precision AS "distanceToShopKm",
+          COALESCE(SUM(oi.quantity), 0)::int AS "itemCount",
+          d.created_at AS "createdAt"
+        FROM deliveries d
+        INNER JOIN orders o ON o.id = d.order_id
+        INNER JOIN shops s ON s.id = o.shop_id
+        INNER JOIN addresses a ON a.id = o.address_id
+        LEFT JOIN order_items oi ON oi.order_id = o.id
+        WHERE d.status = 'UNASSIGNED'::"DeliveryStatus"
+          AND o.status IN ('ACCEPTED'::"OrderStatus", 'PREPARING'::"OrderStatus", 'READY_FOR_PICKUP'::"OrderStatus")
+          AND s.location IS NOT NULL
+          AND ST_DWithin(
+            s.location,
+            ST_SetSRID(ST_MakePoint(${partnerLng}::double precision, ${partnerLat}::double precision), 4326)::geography,
+            ${radiusMeters}::double precision
+          )
+        GROUP BY
+          d.id,
+          d.order_id,
+          o.order_number,
+          o.status,
+          s.name,
+          s.street,
+          s.city,
+          a.city,
+          a.postal_code,
+          s.location,
+          d.created_at
+        ORDER BY "distanceToShopKm" ASC, d.created_at DESC
+        LIMIT ${safeLimit}
+      `);
+
+      return rows.map((row) => {
+        const distanceToShopKm = Number(row.distanceToShopKm);
+        const estimatedPayout = 35 + Math.round(distanceToShopKm * 10); // ₹35 base + ₹10/km
+        return {
+          deliveryId: row.deliveryId,
+          orderId: row.orderId,
+          orderNumber: row.orderNumber,
+          orderStatus: row.orderStatus,
+          shop: {
+            name: row.shopName,
+            street: row.shopStreet,
+            city: row.shopCity,
+          },
+          dropArea: `${row.dropCity}, ${row.dropPostalCode}`,
+          distanceToShopKm,
+          estimatedPayout,
+          itemCount: Number(row.itemCount),
+          createdAt: row.createdAt,
+        };
+      });
     }
 
     const unassignedDeliveries = await this.prisma.delivery.findMany({
@@ -97,23 +233,17 @@ export class DeliveryService {
                 name: true,
                 street: true,
                 city: true,
-                latitude: true,
-                longitude: true,
               },
             },
             address: {
               select: {
                 city: true,
-                state: true,
                 postalCode: true,
-                latitude: true,
-                longitude: true,
                 // Note: Phone and street address omitted for privacy until job is accepted!
               },
             },
             items: {
               select: {
-                productName: true,
                 quantity: true,
               },
             },
@@ -121,26 +251,11 @@ export class DeliveryService {
         },
       },
       orderBy: { createdAt: 'desc' },
-      take: 20,
+      take: safeLimit,
     });
 
-    const partnerLat = partner.currentLat ? Number(partner.currentLat) : null;
-    const partnerLng = partner.currentLng ? Number(partner.currentLng) : null;
-
     return unassignedDeliveries.map((d) => {
-      let distanceToShopKm = 0;
-      if (partnerLat && partnerLng && d.order.shop.latitude && d.order.shop.longitude) {
-        distanceToShopKm = calculateHaversineDistanceKm(
-          partnerLat,
-          partnerLng,
-          Number(d.order.shop.latitude),
-          Number(d.order.shop.longitude),
-        );
-      }
-
       const totalItemsCount = d.order.items.reduce((sum, item) => sum + item.quantity, 0);
-      const estimatedPayout = 35 + Math.round(distanceToShopKm * 10); // ₹35 base + ₹10/km
-
       return {
         deliveryId: d.id,
         orderId: d.orderId,
@@ -152,12 +267,54 @@ export class DeliveryService {
           city: d.order.shop.city,
         },
         dropArea: `${d.order.address.city}, ${d.order.address.postalCode}`,
-        distanceToShopKm: Math.round(distanceToShopKm * 10) / 10,
-        estimatedPayout,
+        distanceToShopKm: 0,
+        estimatedPayout: 35,
         itemCount: totalItemsCount,
         createdAt: d.createdAt,
       };
     });
+  }
+
+  /**
+   * Find verified online delivery partners within a radius of a pickup shop using PostGIS ST_DWithin.
+   */
+  async findNearbyOnlinePartners(
+    lat: number,
+    lng: number,
+    radiusKm = 10,
+    limit = 20,
+  ): Promise<NearbyOnlinePartner[]> {
+    const safeRadiusMeters = (Number(radiusKm) || 10) * 1000;
+    const safeLimit = Math.min(50, Math.max(1, Math.floor(limit)));
+
+    return await this.prisma.$queryRaw<NearbyOnlinePartner[]>(Prisma.sql`
+      SELECT
+        dp.id,
+        dp.user_id AS "userId",
+        dp.vehicle_type AS "vehicleType",
+        dp.current_lat::double precision AS "currentLat",
+        dp.current_lng::double precision AS "currentLng",
+        ROUND(
+          (
+            ST_Distance(
+              dp.location,
+              ST_SetSRID(ST_MakePoint(${lng}::double precision, ${lat}::double precision), 4326)::geography
+            ) / 1000.0
+          )::numeric,
+          2
+        )::double precision AS "distanceKm"
+      FROM delivery_partners dp
+      WHERE dp.is_online = true
+        AND dp.is_verified = true
+        AND dp.location IS NOT NULL
+        AND ST_DWithin(
+          dp.location,
+          ST_SetSRID(ST_MakePoint(${lng}::double precision, ${lat}::double precision), 4326)::geography,
+          ${safeRadiusMeters}::double precision
+        )
+      ORDER BY "distanceKm" ASC, dp.last_location_at DESC NULLS LAST
+      LIMIT ${safeLimit}
+    `);
   }
 
   /**
