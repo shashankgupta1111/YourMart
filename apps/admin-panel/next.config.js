@@ -29,6 +29,37 @@ const nextConfig = {
     '@yourmart/api-client',
   ],
   output: 'standalone',
+  // Replaces the former Edge middleware (Vercel "services" do not support Edge Functions).
+  // Presence-only cookie check, same as before; real auth is enforced by the API.
+  async redirects() {
+    const access = 'ym_admin_access';
+    const refresh = 'ym_admin_refresh';
+    return [
+      {
+        source: '/login',
+        has: [{ type: 'cookie', key: access }],
+        missing: [{ type: 'query', key: 'expired' }],
+        permanent: false,
+        destination: '/',
+      },
+      {
+        source: '/login',
+        has: [{ type: 'cookie', key: refresh }],
+        missing: [{ type: 'query', key: 'expired' }],
+        permanent: false,
+        destination: '/',
+      },
+      {
+        source: '/((?!login|_next|api|favicon\\.ico|.*\\..*).*)',
+        missing: [
+          { type: 'cookie', key: access },
+          { type: 'cookie', key: refresh },
+        ],
+        permanent: false,
+        destination: '/login',
+      },
+    ];
+  },
   webpack: (config, { isServer }) => {
     // Only align Pages Router server externals (no issuerLayer) with Next.js's own React/ReactDOM
     // so /_error (/404, /500) does not load a duplicate React copy alongside hoisted react-dom-server,
