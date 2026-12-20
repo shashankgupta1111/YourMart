@@ -8,6 +8,8 @@ import { EmptyState, ErrorState, Icon, LoadingState, RatingBadge, RemoteImage, S
 import { colors, radii, spacing, theme } from '../../../theme';
 import { useCustomerCartStore } from '../../../stores/customer/cartStore';
 import { useProductDetailQuery, useProductReviewsQuery } from '../hooks/useCustomerQueries';
+import { useFeatureFlags } from '../../../hooks/useFeatureFlags';
+import { UserRole } from '@yourmart/shared-types';
 import { extractCustomerErrorMessage } from '../api/customerApi';
 import { CustomerFeatureStackParamList } from '../types';
 
@@ -24,7 +26,8 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
 
   const productQuery = useProductDetailQuery(productId);
-  const productReviewsQuery = useProductReviewsQuery(productId, 1, 5);
+  const { ratingsReviewsEnabled } = useFeatureFlags(UserRole.CUSTOMER);
+  const productReviewsQuery = useProductReviewsQuery(productId, 1, 5, ratingsReviewsEnabled);
   const addLocalItem = useCustomerCartStore((state) => state.addLocalItem);
   const pendingConflict = useCustomerCartStore((state) => state.pendingConflict);
   const clearPendingConflict = useCustomerCartStore((state) => state.clearPendingConflict);
@@ -223,6 +226,7 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
         ) : null}
 
         {/* Item Ratings & Reviews */}
+        {ratingsReviewsEnabled ? (
         <View style={styles.sectionCard} testID="product-reviews-section">
           <View style={styles.reviewsHeaderRow}>
             <Text style={styles.sectionTitle}>Item Ratings & Reviews</Text>
@@ -255,6 +259,7 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
             </Text>
           )}
         </View>
+        ) : null}
       </ScrollView>
 
       {/* Bottom Action Bar */}

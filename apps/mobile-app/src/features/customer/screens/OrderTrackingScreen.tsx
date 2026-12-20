@@ -11,13 +11,14 @@ import {
 } from 'react-native';
 import { RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { OrderStatus, PaymentMethod } from '@yourmart/shared-types';
+import { OrderStatus, PaymentMethod, UserRole } from '@yourmart/shared-types';
 import { formatCurrency } from '@yourmart/shared-utils';
 import { EmptyState, ErrorState, Icon, LoadingState } from '../../../components';
 import { colors, radii, spacing, theme, typography } from '../../../theme';
 import { useCancelOrderMutation, useOrderDetailQuery, useOrderReviewQuery } from '../hooks/useCustomerQueries';
 import { OrderReviewModal } from '../components/OrderReviewModal';
 import { StarRating } from '../../../components';
+import { useFeatureFlags } from '../../../hooks/useFeatureFlags';
 import { extractCustomerErrorMessage } from '../api/customerApi';
 import { CustomerFeatureStackParamList } from '../types';
 import { realtimeClient } from '../../../services/realtime';
@@ -85,8 +86,9 @@ export function OrderTrackingScreen({ route, navigation }: OrderTrackingScreenPr
   const [cancelError, setCancelError] = useState<string | null>(null);
 
   const orderQuery = useOrderDetailQuery(orderId);
+  const { ratingsReviewsEnabled } = useFeatureFlags(UserRole.CUSTOMER);
   const isDelivered = orderQuery.data?.status === OrderStatus.DELIVERED;
-  const reviewQuery = useOrderReviewQuery(orderId, isDelivered);
+  const reviewQuery = useOrderReviewQuery(orderId, isDelivered && ratingsReviewsEnabled);
   const cancelOrder = useCancelOrderMutation();
 
   useEffect(() => {
@@ -259,7 +261,7 @@ export function OrderTrackingScreen({ route, navigation }: OrderTrackingScreenPr
         </View>
 
         {/* Post-Delivery Rating Card (Shop, Items & Rider) */}
-        {isDelivered ? (
+        {isDelivered && ratingsReviewsEnabled ? (
           <View style={styles.card} testID="tracking-review-card">
             <Text style={styles.sectionTitle}>Rate Your Experience</Text>
             {reviewQuery.data?.shopReview || reviewQuery.data?.riderReview ? (

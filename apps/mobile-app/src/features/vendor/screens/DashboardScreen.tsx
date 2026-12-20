@@ -3,7 +3,8 @@ import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { OrderStatus } from '@yourmart/shared-types';
+import { OrderStatus, UserRole } from '@yourmart/shared-types';
+import { useFeatureFlags } from '../../../hooks/useFeatureFlags';
 import { formatCurrency } from '@yourmart/shared-utils';
 import { EmptyState } from '../../../components/EmptyState';
 import { ErrorState } from '../../../components/ErrorState';
@@ -59,7 +60,13 @@ export function DashboardScreen() {
 
   const ordersQuery = useVendorOrdersQuery(activeShop?.id ?? null);
   const lowStockQuery = useLowStockInventoryQuery(activeShop?.id ?? null, lowStockThreshold);
-  const reviewsQuery = useVendorReviewsQuery(activeShop?.id ?? null, 1, 5);
+  const { ratingsReviewsEnabled } = useFeatureFlags(UserRole.VENDOR);
+  const reviewsQuery = useVendorReviewsQuery(
+    activeShop?.id ?? null,
+    1,
+    5,
+    ratingsReviewsEnabled,
+  );
   const replyMutation = useReplyToReviewMutation();
   const [replyingReviewId, setReplyingReviewId] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState('');
@@ -343,6 +350,8 @@ export function DashboardScreen() {
       </TouchableOpacity>
 
       {/* Customer Reviews & Replies */}
+      {ratingsReviewsEnabled ? (
+        <>
       <View style={styles.sectionHeaderRow}>
         <Text style={styles.sectionTitle}>Customer Reviews</Text>
         <RatingBadge
@@ -430,6 +439,8 @@ export function DashboardScreen() {
           </Text>
         </View>
       )}
+        </>
+      ) : null}
     </ScrollView>
   );
 }

@@ -21,6 +21,7 @@ import { useSessionRegistryStore } from '../../../stores/sessionRegistryStore';
 import { mobileAuthService } from '../../../services/authService';
 import { extractDeliveryErrorMessage } from '../api/deliveryApi';
 import { useDeliveryPartnerBootstrapQuery, useRiderReviewsQuery } from '../hooks/useDeliveryQueries';
+import { useFeatureFlags } from '../../../hooks/useFeatureFlags';
 
 export function DriverProfileScreen() {
   const [loggingOut, setLoggingOut] = useState(false);
@@ -33,7 +34,10 @@ export function DriverProfileScreen() {
   );
 
   const bootstrapQuery = useDeliveryPartnerBootstrapQuery();
-  const riderReviewsQuery = useRiderReviewsQuery(Boolean(bootstrapQuery.data?.partner));
+  const { ratingsReviewsEnabled } = useFeatureFlags(UserRole.DELIVERY_PARTNER);
+  const riderReviewsQuery = useRiderReviewsQuery(
+    Boolean(bootstrapQuery.data?.partner) && ratingsReviewsEnabled,
+  );
 
   async function handleLogoutDeliverySlot() {
     setLoggingOut(true);
@@ -137,6 +141,7 @@ export function DriverProfileScreen() {
       </View>
 
       {/* Rider Ratings & Compliments */}
+      {ratingsReviewsEnabled ? (
       <View style={styles.card} testID="driver-ratings-card">
         <View style={styles.ratingsHeaderRow}>
           <Text style={styles.sectionTitle}>Customer Ratings</Text>
@@ -177,6 +182,7 @@ export function DriverProfileScreen() {
           </Text>
         )}
       </View>
+      ) : null}
 
       {/* Workspace & Session Actions */}
       <View style={styles.card}>

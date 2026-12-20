@@ -41,6 +41,7 @@ export interface PublicAuthConfig {
   googleLoginEnabled: boolean;
   googleClientId: string | null;
   devGoogleAuthAvailable: boolean;
+  ratingsReviewsEnabled?: boolean;
 }
 
 export interface GoogleSignInInput {

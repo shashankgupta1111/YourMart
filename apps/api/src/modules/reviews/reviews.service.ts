@@ -3,9 +3,14 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { OrderStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../core/database/prisma.service';
+import {
+  FEATURE_FLAG_KEYS,
+  FeatureFlagsService,
+} from '../auth/feature-flags.service';
 import { SubmitOrderReviewDto } from './dto';
 
 export interface RatingDistribution {
@@ -47,13 +52,31 @@ function toDistribution(
 
 @Injectable()
 export class ReviewsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly featureFlagsService?: FeatureFlagsService,
+  ) {}
+
+  private async assertRatingsReviewsEnabled(): Promise<void> {
+    if (!this.featureFlagsService) {
+      return;
+    }
+    const enabled = await this.featureFlagsService.isEnabled(
+      FEATURE_FLAG_KEYS.RATINGS_REVIEWS_ENABLED,
+    );
+    if (!enabled) {
+      throw new ForbiddenException(
+        'Ratings & Reviews is currently disabled by platform administrators.',
+      );
+    }
+  }
 
   async submitOrderReview(
     orderId: string,
     userId: string,
     dto: SubmitOrderReviewDto,
   ) {
+    await this.assertRatingsReviewsEnabled();
     const hasShop = Boolean(dto.shop);
     const hasItems = Boolean(dto.items && dto.items.length > 0);
     const hasRider = Boolean(dto.rider);
@@ -247,6 +270,7 @@ export class ReviewsService {
   }
 
   async getOrderReview(orderId: string, userId: string) {
+    await this.assertRatingsReviewsEnabled();
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
       include: {
@@ -295,6 +319,7 @@ export class ReviewsService {
   }
 
   async listShopReviews(shopId: string, page = 1, limit = 20) {
+    await this.assertRatingsReviewsEnabled();
     const safePage = Math.max(1, Math.floor(page));
     const safeLimit = Math.min(50, Math.max(1, Math.floor(limit)));
     const skip = (safePage - 1) * safeLimit;
@@ -355,6 +380,7 @@ export class ReviewsService {
   }
 
   async listProductReviews(shopProductId: string, page = 1, limit = 20) {
+    await this.assertRatingsReviewsEnabled();
     const safePage = Math.max(1, Math.floor(page));
     const safeLimit = Math.min(50, Math.max(1, Math.floor(limit)));
     const skip = (safePage - 1) * safeLimit;
@@ -421,6 +447,7 @@ export class ReviewsService {
       limit?: number;
     },
   ) {
+    await this.assertRatingsReviewsEnabled();
     const safePage = Math.max(1, Math.floor(options.page ?? 1));
     const safeLimit = Math.min(50, Math.max(1, Math.floor(options.limit ?? 20)));
     const skip = (safePage - 1) * safeLimit;
@@ -513,6 +540,7 @@ export class ReviewsService {
   }
 
   async replyToShopReview(vendorId: string, reviewId: string, reply: string) {
+    await this.assertRatingsReviewsEnabled();
     const review = await this.prisma.review.findUnique({
       where: { id: reviewId },
       include: {
@@ -540,6 +568,7 @@ export class ReviewsService {
   }
 
   async listDeliveryPartnerReviews(userId: string, page = 1, limit = 20) {
+    await this.assertRatingsReviewsEnabled();
     const safePage = Math.max(1, Math.floor(page));
     const safeLimit = Math.min(50, Math.max(1, Math.floor(limit)));
     const skip = (safePage - 1) * safeLimit;

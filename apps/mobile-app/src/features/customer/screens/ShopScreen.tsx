@@ -15,6 +15,8 @@ import {
 import { colors, radii, spacing, theme, typography } from '../../../theme';
 import { useCustomerCartStore } from '../../../stores/customer/cartStore';
 import { useCartQuery, useShopProductsQuery, useShopReviewsQuery } from '../hooks/useCustomerQueries';
+import { useFeatureFlags } from '../../../hooks/useFeatureFlags';
+import { UserRole } from '@yourmart/shared-types';
 import { extractCustomerErrorMessage, ShopProductListing } from '../api/customerApi';
 import { CustomerFeatureStackParamList } from '../types';
 
@@ -29,7 +31,8 @@ export function ShopScreen({ route, navigation }: ShopScreenProps) {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [inStockOnly, setInStockOnly] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const shopReviewsQuery = useShopReviewsQuery(shopId, 1, 5);
+  const { ratingsReviewsEnabled } = useFeatureFlags(UserRole.CUSTOMER);
+  const shopReviewsQuery = useShopReviewsQuery(shopId, 1, 5, ratingsReviewsEnabled);
 
   useEffect(() => {
     const trimmed = search.trim();
@@ -378,6 +381,7 @@ export function ShopScreen({ route, navigation }: ShopScreenProps) {
         )}
 
         {/* Shop Ratings & Reviews Section */}
+        {ratingsReviewsEnabled ? (
         <View style={styles.reviewsSection} testID="shop-reviews-section">
           <View style={styles.reviewsHeaderRow}>
             <Text style={styles.reviewsHeading}>Customer Reviews</Text>
@@ -412,6 +416,7 @@ export function ShopScreen({ route, navigation }: ShopScreenProps) {
             </Text>
           )}
         </View>
+        ) : null}
       </ScrollView>
 
       {cartItemCount > 0 ? (

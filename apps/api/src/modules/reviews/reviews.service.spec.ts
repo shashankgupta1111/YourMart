@@ -5,6 +5,10 @@ import {
 } from '@nestjs/common';
 import { OrderStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../core/database/prisma.service';
+import {
+  FEATURE_FLAG_KEYS,
+  FeatureFlagsService,
+} from '../auth/feature-flags.service';
 import { ReviewsService } from './reviews.service';
 
 describe('ReviewsService', () => {
@@ -246,6 +250,32 @@ describe('ReviewsService', () => {
           vendorRepliedAt: expect.any(Date),
         },
       });
+    });
+  });
+
+  describe('feature flag toggle', () => {
+    it('blocks review operations when ratings_reviews_enabled is false', async () => {
+      const mockFlags = {
+        isEnabled: jest.fn().mockResolvedValue(false),
+      } as unknown as FeatureFlagsService;
+      const gatedService = new ReviewsService(
+        prisma as unknown as PrismaService,
+        mockFlags,
+      );
+
+      await expect(
+        gatedService.submitOrderReview('order-1', 'user-1', {
+          shop: { rating: 5 },
+        }),
+      ).rejects.toThrow(ForbiddenException);
+
+      await expect(gatedService.listShopReviews('shop-1')).rejects.toThrow(
+        ForbiddenException,
+      );
+
+      expect(mockFlags.isEnabled).toHaveBeenCalledWith(
+        FEATURE_FLAG_KEYS.RATINGS_REVIEWS_ENABLED,
+      );
     });
   });
 });

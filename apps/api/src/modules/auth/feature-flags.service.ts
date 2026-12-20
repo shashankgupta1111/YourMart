@@ -3,6 +3,7 @@ import { PrismaService } from '../../core/database/prisma.service';
 
 export const FEATURE_FLAG_KEYS = {
   GOOGLE_LOGIN_ENABLED: 'google_login_enabled',
+  RATINGS_REVIEWS_ENABLED: 'ratings_reviews_enabled',
 } as const;
 
 export interface FeatureFlagItem {
@@ -20,6 +21,7 @@ export interface PublicAuthConfig {
   googleLoginEnabled: boolean;
   googleClientId: string | null;
   devGoogleAuthAvailable: boolean;
+  ratingsReviewsEnabled: boolean;
 }
 
 const DEFAULT_FLAGS: Array<{
@@ -34,6 +36,13 @@ const DEFAULT_FLAGS: Array<{
     description:
       'Allow users (Admin, Customer, Vendor, Delivery Partner) to sign in with Google OAuth.',
     enabled: false,
+  },
+  {
+    key: FEATURE_FLAG_KEYS.RATINGS_REVIEWS_ENABLED,
+    name: 'Ratings & Reviews',
+    description:
+      'Allow customers to rate shops, items, and delivery partners, and show reviews across Customer, Vendor, and Delivery apps.',
+    enabled: true,
   },
 ];
 
@@ -82,7 +91,8 @@ export class FeatureFlagsService {
       where: { key },
       select: { enabled: true },
     });
-    const enabled = flag?.enabled ?? false;
+    const defaultDef = DEFAULT_FLAGS.find((item) => item.key === key);
+    const enabled = flag ? flag.enabled : (defaultDef?.enabled ?? false);
     this.flagCache.set(key, {
       enabled,
       expiresAt: Date.now() + FLAG_CACHE_TTL_MS,
@@ -139,9 +149,10 @@ export class FeatureFlagsService {
   }
 
   async getPublicAuthConfig(): Promise<PublicAuthConfig> {
-    const googleLoginEnabled = await this.isEnabled(
-      FEATURE_FLAG_KEYS.GOOGLE_LOGIN_ENABLED,
-    );
+    const [googleLoginEnabled, ratingsReviewsEnabled] = await Promise.all([
+      this.isEnabled(FEATURE_FLAG_KEYS.GOOGLE_LOGIN_ENABLED),
+      this.isEnabled(FEATURE_FLAG_KEYS.RATINGS_REVIEWS_ENABLED),
+    ]);
     const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim() || null;
     const isProd = process.env.NODE_ENV === 'production';
 
@@ -149,6 +160,7 @@ export class FeatureFlagsService {
       googleLoginEnabled,
       googleClientId,
       devGoogleAuthAvailable: !isProd && !googleClientId,
+      ratingsReviewsEnabled,
     };
   }
 }

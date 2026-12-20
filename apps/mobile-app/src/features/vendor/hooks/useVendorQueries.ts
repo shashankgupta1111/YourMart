@@ -468,7 +468,12 @@ export function useCancelSubscriptionMutation() {
 
 // --- Reviews Queries & Mutations ---
 
-export function useVendorReviewsQuery(shopId?: string | null, page = 1, limit = 10) {
+export function useVendorReviewsQuery(
+  shopId?: string | null,
+  page = 1,
+  limit = 10,
+  enabled = true,
+) {
   return useQuery({
     queryKey: [...vendorQueryKeys.reviews(shopId), page, limit],
     queryFn: () =>
@@ -477,6 +482,7 @@ export function useVendorReviewsQuery(shopId?: string | null, page = 1, limit = 
         page,
         limit,
       }),
+    enabled,
   });
 }
 

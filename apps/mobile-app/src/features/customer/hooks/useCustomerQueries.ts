@@ -472,11 +472,16 @@ export function useSubmitOrderReviewMutation() {
   });
 }
 
-export function useShopReviewsQuery(shopId: string, page = 1, limit = 10) {
+export function useShopReviewsQuery(
+  shopId: string,
+  page = 1,
+  limit = 10,
+  enabled = true,
+) {
   return useQuery({
     queryKey: customerQueryKeys.shopReviews(shopId, page, limit),
     queryFn: () => customerApi.listShopReviews(shopId, { page, limit }),
-    enabled: Boolean(shopId),
+    enabled: Boolean(shopId) && enabled,
   });
 }
 
@@ -484,10 +489,11 @@ export function useProductReviewsQuery(
   shopProductId: string,
   page = 1,
   limit = 10,
+  enabled = true,
 ) {
   return useQuery({
     queryKey: customerQueryKeys.productReviews(shopProductId, page, limit),
     queryFn: () => customerApi.listProductReviews(shopProductId, { page, limit }),
-    enabled: Boolean(shopProductId),
+    enabled: Boolean(shopProductId) && enabled,
   });
 }

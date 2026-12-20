@@ -72,6 +72,7 @@ export class AuthService {
         googleLoginEnabled: false,
         googleClientId: null,
         devGoogleAuthAvailable: false,
+        ratingsReviewsEnabled: true,
       };
     }
     return await this.featureFlagsService.getPublicAuthConfig();

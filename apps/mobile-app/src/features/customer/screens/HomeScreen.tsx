@@ -29,6 +29,7 @@ import { useCustomerAddressStore } from '../../../stores/customer/addressStore';
 import { useCustomerCartStore } from '../../../stores/customer/cartStore';
 import { useSessionRegistryStore } from '../../../stores/sessionRegistryStore';
 import { UserRole } from '@yourmart/shared-types';
+import { useFeatureFlags } from '../../../hooks/useFeatureFlags';
 import {
   useCartQuery,
   useCatalogueSearchQuery,
@@ -71,6 +72,7 @@ function estimateDeliveryEta(distanceKm?: number): string {
 export function HomeScreen({ navigation }: HomeScreenProps) {
   const insets = useSafeAreaInsets();
   const [searchText, setSearchText] = useState('');
+  const { ratingsReviewsEnabled } = useFeatureFlags(UserRole.CUSTOMER);
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | undefined>(undefined);
 
@@ -550,11 +552,13 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
                           </Text>
                         </View>
 
-                        <RatingBadge
-                          averageRating={shop.averageRating}
-                          ratingCount={shop.ratingCount}
-                          compact
-                        />
+                        {ratingsReviewsEnabled ? (
+                          <RatingBadge
+                            averageRating={shop.averageRating}
+                            ratingCount={shop.ratingCount}
+                            compact
+                          />
+                        ) : null}
                       </View>
 
                       <View style={styles.shopMetaRow}>
