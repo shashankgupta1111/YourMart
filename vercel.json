@@ -1,0 +1,21 @@
+{
+    "$schema": "https://openapi.vercel.sh/vercel.json",
+    "services": {
+        "admin-panel": {
+            "root": "apps/admin-panel",
+            "framework": "nextjs"
+        },
+        "api": {
+            "root": "apps/api",
+            "framework": "nestjs"
+        }
+    },
+    "rewrites": [
+        {
+            "source": "/(.*)",
+            "destination": {
+                "service": "api"
+            }
+        }
+    ]
+}
