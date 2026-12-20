@@ -77,6 +77,7 @@ export function OrderDetailScreen() {
   }
 
   const order = orderQuery.data;
+  const orderItems = Array.isArray(order.items) ? order.items : [];
 
   async function runAction(task: () => Promise<unknown>, fallbackMsg: string) {
     setActionError(null);
@@ -135,8 +136,8 @@ export function OrderDetailScreen() {
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Order Items ({order.items.length})</Text>
-        {order.items.map((item) => (
+        <Text style={styles.sectionTitle}>Order Items ({orderItems.length})</Text>
+        {orderItems.map((item) => (
           <View key={item.id} style={styles.itemRow}>
             <Text style={styles.itemQty}>{item.quantity}x</Text>
             <Text style={styles.itemName}>{item.productName}</Text>

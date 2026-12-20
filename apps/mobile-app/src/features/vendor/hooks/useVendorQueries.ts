@@ -14,6 +14,7 @@ import {
   UpdateShopProductPayload,
   UploadDocumentPayload,
   vendorApi,
+  VendorOrder,
   VendorProfile,
 } from '../api/vendorApi';
 
@@ -325,12 +326,34 @@ export function useVendorOrderDetailQuery(orderId: string) {
   });
 }
 
+function mergeOrderDetailCache(
+  prev: VendorOrder | undefined,
+  updated: VendorOrder,
+): VendorOrder {
+  if (!prev) {
+    return {
+      ...updated,
+      items: Array.isArray(updated.items) ? updated.items : [],
+    };
+  }
+  return {
+    ...prev,
+    ...updated,
+    items: Array.isArray(updated.items) ? updated.items : (prev.items ?? []),
+    user: updated.user ?? prev.user,
+    deliveryAddress: updated.deliveryAddress ?? prev.deliveryAddress,
+  };
+}
+
 export function useAcceptOrderMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (orderId: string) => vendorApi.acceptOrder(orderId),
     onSuccess: (updated) => {
-      queryClient.setQueryData(vendorQueryKeys.orderDetail(updated.id), updated);
+      queryClient.setQueryData<VendorOrder>(
+        vendorQueryKeys.orderDetail(updated.id),
+        (prev) => mergeOrderDetailCache(prev, updated),
+      );
       void queryClient.invalidateQueries({ queryKey: [UserRole.VENDOR, 'orders'] });
     },
   });
@@ -342,7 +365,10 @@ export function useRejectOrderMutation() {
     mutationFn: ({ orderId, reason }: { orderId: string; reason?: string }) =>
       vendorApi.rejectOrder(orderId, reason),
     onSuccess: (updated) => {
-      queryClient.setQueryData(vendorQueryKeys.orderDetail(updated.id), updated);
+      queryClient.setQueryData<VendorOrder>(
+        vendorQueryKeys.orderDetail(updated.id),
+        (prev) => mergeOrderDetailCache(prev, updated),
+      );
       void queryClient.invalidateQueries({ queryKey: [UserRole.VENDOR, 'orders'] });
       void queryClient.invalidateQueries({ queryKey: [UserRole.VENDOR, 'shops'] });
     },
@@ -354,7 +380,10 @@ export function useMarkOrderPreparingMutation() {
   return useMutation({
     mutationFn: (orderId: string) => vendorApi.markOrderPreparing(orderId),
     onSuccess: (updated) => {
-      queryClient.setQueryData(vendorQueryKeys.orderDetail(updated.id), updated);
+      queryClient.setQueryData<VendorOrder>(
+        vendorQueryKeys.orderDetail(updated.id),
+        (prev) => mergeOrderDetailCache(prev, updated),
+      );
       void queryClient.invalidateQueries({ queryKey: [UserRole.VENDOR, 'orders'] });
     },
   });
@@ -365,7 +394,10 @@ export function useMarkOrderReadyMutation() {
   return useMutation({
     mutationFn: (orderId: string) => vendorApi.markOrderReady(orderId),
     onSuccess: (updated) => {
-      queryClient.setQueryData(vendorQueryKeys.orderDetail(updated.id), updated);
+      queryClient.setQueryData<VendorOrder>(
+        vendorQueryKeys.orderDetail(updated.id),
+        (prev) => mergeOrderDetailCache(prev, updated),
+      );
       void queryClient.invalidateQueries({ queryKey: [UserRole.VENDOR, 'orders'] });
     },
   });

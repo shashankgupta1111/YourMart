@@ -262,10 +262,18 @@ export class OrdersService {
         }
       }
 
-      // Update Order status
+      // Update Order status and return full order relations
       const updatedOrder = await tx.order.update({
         where: { id: orderId },
         data: { status: nextStatus },
+        include: {
+          items: true,
+          shop: { select: { id: true, name: true, street: true, city: true, vendorId: true } },
+          user: { select: { id: true, name: true, phone: true } },
+          address: true,
+          payments: true,
+          statusHistory: { orderBy: { createdAt: 'asc' } },
+        },
       });
 
       // Record in status history
@@ -305,6 +313,7 @@ export class OrdersService {
       include: {
         items: true,
         shop: { select: { id: true, name: true, street: true, city: true, vendorId: true } },
+        user: { select: { id: true, name: true, phone: true } },
         address: true,
         payments: true,
         statusHistory: { orderBy: { createdAt: 'asc' } },
