@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "build": "pnpm --workspace-root run build:packages && prisma generate && nest build",
+    "build": "pnpm --workspace-root run build:packages && prisma generate && nest build && node scripts/copy-workspace-pkgs.js",
     "format": "prettier --write \"src/**/*.ts\"",
     "start": "nest start",
     "dev": "nest start --watch",
