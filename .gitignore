@@ -91,3 +91,5 @@ Thumbs.db
 
 # Release artifacts
 releases/
+
+/apps/mobile-app/play-store
