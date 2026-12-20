@@ -333,4 +333,42 @@ export const deliveryApi = {
     const response = await client.get<DeliveryEarningsSummary>('/delivery/earnings');
     return response.data;
   },
+
+  async getRiderReviews(params?: {
+    page?: number;
+    limit?: number;
+  }): Promise<RiderReviewsResponse> {
+    const client = getDeliveryApiClient();
+    const response = await client.get<RiderReviewsResponse>('/delivery/reviews', {
+      params,
+    });
+    return response.data;
+  },
 };
+
+export interface RiderReviewItem {
+  id: string;
+  orderId: string;
+  orderNumber: string;
+  rating: number;
+  tags: string[];
+  comment?: string | null;
+  createdAt: string;
+  customerName: string;
+}
+
+export interface RiderReviewsResponse {
+  summary: {
+    averageRating: number;
+    ratingCount: number;
+    distribution: Record<1 | 2 | 3 | 4 | 5, number>;
+    topTags: Array<{ tag: string; count: number }>;
+  };
+  items: RiderReviewItem[];
+  meta: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}

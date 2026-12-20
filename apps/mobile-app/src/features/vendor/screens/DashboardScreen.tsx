@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -9,6 +9,7 @@ import { EmptyState } from '../../../components/EmptyState';
 import { ErrorState } from '../../../components/ErrorState';
 import { Icon } from '../../../components/Icon';
 import { LoadingState } from '../../../components/LoadingState';
+import { RatingBadge, StarRating } from '../../../components/StarRating';
 import { VendorStackParamList, VendorTabParamList } from '../../../navigation/types';
 import { useVendorWorkspaceStore } from '../../../stores/vendor/vendorWorkspaceStore';
 import { colors, radii, spacing } from '../../../theme';
@@ -16,9 +17,11 @@ import { toNumber } from '../api/vendorApi';
 import {
   getApiErrorMessage,
   useLowStockInventoryQuery,
+  useReplyToReviewMutation,
   useToggleShopOpenMutation,
   useVendorEntitlementsQuery,
   useVendorOrdersQuery,
+  useVendorReviewsQuery,
   useVendorShopsQuery,
 } from '../hooks/useVendorQueries';
 
@@ -56,6 +59,10 @@ export function DashboardScreen() {
 
   const ordersQuery = useVendorOrdersQuery(activeShop?.id ?? null);
   const lowStockQuery = useLowStockInventoryQuery(activeShop?.id ?? null, lowStockThreshold);
+  const reviewsQuery = useVendorReviewsQuery(activeShop?.id ?? null, 1, 5);
+  const replyMutation = useReplyToReviewMutation();
+  const [replyingReviewId, setReplyingReviewId] = useState<string | null>(null);
+  const [replyDraft, setReplyDraft] = useState('');
 
   const kpis = useMemo(() => {
     const orders = ordersQuery.data?.items ?? [];
@@ -334,6 +341,95 @@ export function DashboardScreen() {
         </View>
         <Icon name="arrow-right" size={18} color={colors.neutral[400]} />
       </TouchableOpacity>
+
+      {/* Customer Reviews & Replies */}
+      <View style={styles.sectionHeaderRow}>
+        <Text style={styles.sectionTitle}>Customer Reviews</Text>
+        <RatingBadge
+          averageRating={reviewsQuery.data?.summary.averageRating}
+          ratingCount={reviewsQuery.data?.summary.ratingCount}
+        />
+      </View>
+
+      {reviewsQuery.data && reviewsQuery.data.items.length > 0 ? (
+        <View style={styles.reviewListCard} testID="vendor-reviews-list">
+          {reviewsQuery.data.items.map((rev) => {
+            const isReplying = replyingReviewId === rev.id;
+            return (
+              <View key={rev.id} style={styles.reviewRow}>
+                <View style={styles.reviewTopRow}>
+                  <Text style={styles.reviewAuthor}>{rev.customerName}</Text>
+                  <StarRating value={rev.rating} size={14} />
+                </View>
+                {rev.comment ? (
+                  <Text style={styles.reviewComment}>{rev.comment}</Text>
+                ) : null}
+                {rev.vendorReply ? (
+                  <View style={styles.vendorReplyBox}>
+                    <Text style={styles.vendorReplyLabel}>Your Reply</Text>
+                    <Text style={styles.vendorReplyText}>{rev.vendorReply}</Text>
+                  </View>
+                ) : isReplying ? (
+                  <View style={styles.replyComposer}>
+                    <TextInput
+                      style={styles.replyInput}
+                      placeholder="Write a public reply to this customer..."
+                      placeholderTextColor={colors.neutral[400]}
+                      value={replyDraft}
+                      onChangeText={setReplyDraft}
+                      multiline
+                    />
+                    <View style={styles.replyActions}>
+                      <TouchableOpacity
+                        style={styles.replyCancelBtn}
+                        onPress={() => {
+                          setReplyingReviewId(null);
+                          setReplyDraft('');
+                        }}
+                      >
+                        <Text style={styles.replyCancelText}>Cancel</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.replySendBtn}
+                        disabled={replyMutation.isPending || !replyDraft.trim()}
+                        onPress={async () => {
+                          if (!replyDraft.trim()) return;
+                          await replyMutation.mutateAsync({
+                            reviewId: rev.id,
+                            reply: replyDraft.trim(),
+                          });
+                          setReplyingReviewId(null);
+                          setReplyDraft('');
+                        }}
+                      >
+                        <Text style={styles.replySendText}>
+                          {replyMutation.isPending ? 'Sending...' : 'Post Reply'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                ) : (
+                  <TouchableOpacity
+                    style={styles.replyTriggerBtn}
+                    onPress={() => {
+                      setReplyingReviewId(rev.id);
+                      setReplyDraft('');
+                    }}
+                  >
+                    <Text style={styles.replyTriggerText}>Reply to Review</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            );
+          })}
+        </View>
+      ) : (
+        <View style={styles.healthyStockCard}>
+          <Text style={styles.healthyStockText}>
+            No customer reviews for this shop yet.
+          </Text>
+        </View>
+      )}
     </ScrollView>
   );
 }
@@ -495,4 +591,59 @@ const styles = StyleSheet.create({
   actionHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   actionTitle: { fontSize: 14, fontWeight: '700', color: colors.neutral[900] },
   actionSub: { fontSize: 12, color: colors.neutral[600], marginTop: 2 },
+  reviewListCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: radii.xl,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.neutral[200],
+    gap: spacing.md,
+    marginBottom: spacing.md,
+  },
+  reviewRow: {
+    borderBottomWidth: 1,
+    borderBottomColor: colors.neutral[100],
+    paddingBottom: spacing.sm,
+    gap: 6,
+  },
+  reviewTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  reviewAuthor: { fontSize: 13, fontWeight: '700', color: colors.neutral[900] },
+  reviewComment: { fontSize: 13, color: colors.neutral[600], lineHeight: 18 },
+  vendorReplyBox: {
+    backgroundColor: colors.brand[50],
+    borderLeftWidth: 3,
+    borderLeftColor: colors.brand[600],
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 6,
+    borderRadius: radii.sm,
+  },
+  vendorReplyLabel: { fontSize: 11, fontWeight: '700', color: colors.brand[700] },
+  vendorReplyText: { fontSize: 12, color: colors.neutral[700], marginTop: 2 },
+  replyTriggerBtn: { alignSelf: 'flex-start', paddingVertical: 4 },
+  replyTriggerText: { fontSize: 12, fontWeight: '700', color: colors.brand[600] },
+  replyComposer: { gap: 8, marginTop: 4 },
+  replyInput: {
+    borderWidth: 1,
+    borderColor: colors.neutral[200],
+    borderRadius: radii.md,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 8,
+    fontSize: 13,
+    color: colors.neutral[900],
+    backgroundColor: colors.neutral[50],
+  },
+  replyActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
+  replyCancelBtn: { paddingHorizontal: 10, paddingVertical: 6 },
+  replyCancelText: { fontSize: 12, fontWeight: '600', color: colors.neutral[600] },
+  replySendBtn: {
+    backgroundColor: colors.brand[600],
+    borderRadius: radii.sm,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  replySendText: { fontSize: 12, fontWeight: '700', color: '#ffffff' },
 });

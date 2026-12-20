@@ -18,6 +18,7 @@ export {
 } from './MapAddressPicker';
 export { SplashScreen, type SplashScreenProps } from './SplashScreen';
 export { LoadingState, type LoadingStateProps } from './LoadingState';
+export { StarRating, RatingBadge, type StarRatingProps, type RatingBadgeProps } from './StarRating';
 export { ErrorState, type ErrorStateProps } from './ErrorState';
 export { EmptyState, type EmptyStateProps } from './EmptyState';
 export {

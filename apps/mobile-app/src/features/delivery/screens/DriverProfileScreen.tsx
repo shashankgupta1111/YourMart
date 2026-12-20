@@ -12,13 +12,15 @@ import {
   ErrorState,
   Icon,
   LoadingState,
+  RatingBadge,
+  StarRating,
 } from '../../../components';
 import { colors, radii, spacing, theme, typography } from '../../../theme';
 import { useDriverSessionStore } from '../../../stores/delivery/driverSessionStore';
 import { useSessionRegistryStore } from '../../../stores/sessionRegistryStore';
 import { mobileAuthService } from '../../../services/authService';
 import { extractDeliveryErrorMessage } from '../api/deliveryApi';
-import { useDeliveryPartnerBootstrapQuery } from '../hooks/useDeliveryQueries';
+import { useDeliveryPartnerBootstrapQuery, useRiderReviewsQuery } from '../hooks/useDeliveryQueries';
 
 export function DriverProfileScreen() {
   const [loggingOut, setLoggingOut] = useState(false);
@@ -31,6 +33,7 @@ export function DriverProfileScreen() {
   );
 
   const bootstrapQuery = useDeliveryPartnerBootstrapQuery();
+  const riderReviewsQuery = useRiderReviewsQuery(Boolean(bootstrapQuery.data?.partner));
 
   async function handleLogoutDeliverySlot() {
     setLoggingOut(true);
@@ -131,6 +134,48 @@ export function DriverProfileScreen() {
               : 'Not shared yet'}
           </Text>
         </View>
+      </View>
+
+      {/* Rider Ratings & Compliments */}
+      <View style={styles.card} testID="driver-ratings-card">
+        <View style={styles.ratingsHeaderRow}>
+          <Text style={styles.sectionTitle}>Customer Ratings</Text>
+          <RatingBadge
+            averageRating={riderReviewsQuery.data?.summary.averageRating}
+            ratingCount={riderReviewsQuery.data?.summary.ratingCount}
+          />
+        </View>
+        {riderReviewsQuery.data?.summary.topTags &&
+        riderReviewsQuery.data.summary.topTags.length > 0 ? (
+          <View style={styles.complimentRow}>
+            {riderReviewsQuery.data.summary.topTags.map((tagItem) => (
+              <View key={tagItem.tag} style={styles.complimentPill}>
+                <Text style={styles.complimentText}>
+                  {tagItem.tag.replace(/_/g, ' ')} ({tagItem.count})
+                </Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+        {riderReviewsQuery.data && riderReviewsQuery.data.items.length > 0 ? (
+          <View style={styles.recentReviewsList}>
+            {riderReviewsQuery.data.items.slice(0, 3).map((rev) => (
+              <View key={rev.id} style={styles.recentReviewRow}>
+                <View style={styles.recentReviewTop}>
+                  <Text style={styles.recentReviewOrder}>#{rev.orderNumber}</Text>
+                  <StarRating value={rev.rating} size={13} />
+                </View>
+                {rev.comment ? (
+                  <Text style={styles.recentReviewComment}>{rev.comment}</Text>
+                ) : null}
+              </View>
+            ))}
+          </View>
+        ) : (
+          <Text style={styles.workspaceHint}>
+            Complete deliveries to start receiving customer ratings and compliments.
+          </Text>
+        )}
       </View>
 
       {/* Workspace & Session Actions */}
@@ -292,5 +337,53 @@ const styles = StyleSheet.create({
     fontSize: typography.fontSize.body,
     fontWeight: '700',
     color: colors.status.error,
+  },
+  ratingsHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: spacing.xs,
+  },
+  complimentRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: spacing.sm,
+  },
+  complimentPill: {
+    backgroundColor: colors.brand[50],
+    borderWidth: 1,
+    borderColor: colors.brand[200],
+    borderRadius: radii.full,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  complimentText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.brand[700],
+  },
+  recentReviewsList: {
+    gap: spacing.sm,
+  },
+  recentReviewRow: {
+    borderTopWidth: 1,
+    borderTopColor: colors.neutral[100],
+    paddingTop: spacing.xs,
+    gap: 3,
+  },
+  recentReviewTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  recentReviewOrder: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.neutral[800],
+  },
+  recentReviewComment: {
+    fontSize: 12,
+    color: colors.neutral[600],
   },
 });

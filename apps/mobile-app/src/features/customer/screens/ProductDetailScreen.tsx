@@ -4,10 +4,10 @@ import { RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatCurrency } from '@yourmart/shared-utils';
-import { EmptyState, ErrorState, Icon, LoadingState, RemoteImage } from '../../../components';
+import { EmptyState, ErrorState, Icon, LoadingState, RatingBadge, RemoteImage, StarRating } from '../../../components';
 import { colors, radii, spacing, theme } from '../../../theme';
 import { useCustomerCartStore } from '../../../stores/customer/cartStore';
-import { useProductDetailQuery } from '../hooks/useCustomerQueries';
+import { useProductDetailQuery, useProductReviewsQuery } from '../hooks/useCustomerQueries';
 import { extractCustomerErrorMessage } from '../api/customerApi';
 import { CustomerFeatureStackParamList } from '../types';
 
@@ -24,6 +24,7 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
 
   const productQuery = useProductDetailQuery(productId);
+  const productReviewsQuery = useProductReviewsQuery(productId, 1, 5);
   const addLocalItem = useCustomerCartStore((state) => state.addLocalItem);
   const pendingConflict = useCustomerCartStore((state) => state.pendingConflict);
   const clearPendingConflict = useCustomerCartStore((state) => state.clearPendingConflict);
@@ -220,6 +221,40 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
             <Text style={styles.errorBannerText}>{feedbackError}</Text>
           </View>
         ) : null}
+
+        {/* Item Ratings & Reviews */}
+        <View style={styles.sectionCard} testID="product-reviews-section">
+          <View style={styles.reviewsHeaderRow}>
+            <Text style={styles.sectionTitle}>Item Ratings & Reviews</Text>
+            <RatingBadge
+              averageRating={
+                productReviewsQuery.data?.summary.averageRating ?? item.averageRating
+              }
+              ratingCount={
+                productReviewsQuery.data?.summary.ratingCount ?? item.ratingCount
+              }
+            />
+          </View>
+          {productReviewsQuery.data && productReviewsQuery.data.items.length > 0 ? (
+            <View style={styles.reviewsList}>
+              {productReviewsQuery.data.items.map((rev) => (
+                <View key={rev.id} style={styles.reviewItemRow}>
+                  <View style={styles.reviewTopRow}>
+                    <Text style={styles.reviewerName}>{rev.customerName}</Text>
+                    <StarRating value={rev.rating} size={14} />
+                  </View>
+                  {rev.comment ? (
+                    <Text style={styles.reviewComment}>{rev.comment}</Text>
+                  ) : null}
+                </View>
+              ))}
+            </View>
+          ) : (
+            <Text style={styles.reviewsEmptyText}>
+              No item ratings yet. Rate this item after your order is delivered.
+            </Text>
+          )}
+        </View>
       </ScrollView>
 
       {/* Bottom Action Bar */}
@@ -567,5 +602,39 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 15,
     fontWeight: '800',
+  },
+  reviewsHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: spacing.xs,
+  },
+  reviewsList: {
+    gap: spacing.sm,
+    marginTop: spacing.xs,
+  },
+  reviewItemRow: {
+    borderTopWidth: 1,
+    borderTopColor: colors.neutral[100],
+    paddingTop: spacing.xs,
+    gap: 4,
+  },
+  reviewTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  reviewerName: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.neutral[800],
+  },
+  reviewComment: {
+    fontSize: 13,
+    color: colors.neutral[600],
+  },
+  reviewsEmptyText: {
+    fontSize: 13,
+    color: colors.neutral[500],
   },
 });

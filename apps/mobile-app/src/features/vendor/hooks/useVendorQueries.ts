@@ -35,6 +35,8 @@ export const vendorQueryKeys = {
   subscriptionCurrent: () => [UserRole.VENDOR, 'subscriptions', 'current'] as const,
   entitlements: () => [UserRole.VENDOR, 'subscriptions', 'entitlements'] as const,
   invoices: () => [UserRole.VENDOR, 'subscriptions', 'invoices'] as const,
+  reviews: (shopId?: string | null) =>
+    [UserRole.VENDOR, 'reviews', shopId ?? 'ALL'] as const,
 };
 
 export function isNotFoundError(error: unknown): boolean {
@@ -460,6 +462,31 @@ export function useCancelSubscriptionMutation() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: vendorQueryKeys.subscriptionCurrent() });
       void queryClient.invalidateQueries({ queryKey: vendorQueryKeys.entitlements() });
+    },
+  });
+}
+
+// --- Reviews Queries & Mutations ---
+
+export function useVendorReviewsQuery(shopId?: string | null, page = 1, limit = 10) {
+  return useQuery({
+    queryKey: [...vendorQueryKeys.reviews(shopId), page, limit],
+    queryFn: () =>
+      vendorApi.getVendorReviews({
+        shopId: shopId || undefined,
+        page,
+        limit,
+      }),
+  });
+}
+
+export function useReplyToReviewMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { reviewId: string; reply: string }) =>
+      vendorApi.replyToReview(payload.reviewId, payload.reply),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: [UserRole.VENDOR, 'reviews'] });
     },
   });
 }

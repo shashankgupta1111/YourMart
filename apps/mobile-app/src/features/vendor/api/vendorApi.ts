@@ -631,4 +631,56 @@ export const vendorApi = {
     const res = await getVendorClient().get<SubscriptionInvoice[]>('/subscriptions/invoices');
     return Array.isArray(res.data) ? res.data : [];
   },
+
+  // Reviews
+  async getVendorReviews(params?: {
+    shopId?: string;
+    rating?: number;
+    replied?: boolean;
+    page?: number;
+    limit?: number;
+  }): Promise<VendorReviewsResponse> {
+    const res = await getVendorClient().get<VendorReviewsResponse>('/vendor/reviews', {
+      params,
+    });
+    return res.data;
+  },
+
+  async replyToReview(reviewId: string, reply: string): Promise<VendorReviewItem> {
+    const res = await getVendorClient().post<VendorReviewItem>(
+      `/vendor/reviews/${reviewId}/reply`,
+      { reply },
+    );
+    return res.data;
+  },
 };
+
+export interface VendorReviewItem {
+  id: string;
+  orderId?: string | null;
+  orderNumber?: string | null;
+  shopId: string;
+  shopName: string;
+  rating: number;
+  comment?: string | null;
+  photoUrls?: string[];
+  vendorReply?: string | null;
+  vendorRepliedAt?: string | null;
+  createdAt: string;
+  customerName: string;
+}
+
+export interface VendorReviewsResponse {
+  summary: {
+    averageRating: number;
+    ratingCount: number;
+    distribution: Record<1 | 2 | 3 | 4 | 5, number>;
+  };
+  items: VendorReviewItem[];
+  meta: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}

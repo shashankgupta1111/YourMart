@@ -8,11 +8,13 @@ import {
   ErrorState,
   Icon,
   ProductCardSkeleton,
+  RatingBadge,
   RemoteImage,
+  StarRating,
 } from '../../../components';
 import { colors, radii, spacing, theme, typography } from '../../../theme';
 import { useCustomerCartStore } from '../../../stores/customer/cartStore';
-import { useCartQuery, useShopProductsQuery } from '../hooks/useCustomerQueries';
+import { useCartQuery, useShopProductsQuery, useShopReviewsQuery } from '../hooks/useCustomerQueries';
 import { extractCustomerErrorMessage, ShopProductListing } from '../api/customerApi';
 import { CustomerFeatureStackParamList } from '../types';
 
@@ -27,6 +29,7 @@ export function ShopScreen({ route, navigation }: ShopScreenProps) {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [inStockOnly, setInStockOnly] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const shopReviewsQuery = useShopReviewsQuery(shopId, 1, 5);
 
   useEffect(() => {
     const trimmed = search.trim();
@@ -373,6 +376,42 @@ export function ShopScreen({ route, navigation }: ShopScreenProps) {
             })}
           </View>
         )}
+
+        {/* Shop Ratings & Reviews Section */}
+        <View style={styles.reviewsSection} testID="shop-reviews-section">
+          <View style={styles.reviewsHeaderRow}>
+            <Text style={styles.reviewsHeading}>Customer Reviews</Text>
+            <RatingBadge
+              averageRating={shopReviewsQuery.data?.summary.averageRating}
+              ratingCount={shopReviewsQuery.data?.summary.ratingCount}
+            />
+          </View>
+          {shopReviewsQuery.data && shopReviewsQuery.data.items.length > 0 ? (
+            <View style={styles.reviewsList}>
+              {shopReviewsQuery.data.items.map((rev) => (
+                <View key={rev.id} style={styles.reviewCard}>
+                  <View style={styles.reviewTopRow}>
+                    <Text style={styles.reviewerName}>{rev.customerName}</Text>
+                    <StarRating value={rev.rating} size={14} />
+                  </View>
+                  {rev.comment ? (
+                    <Text style={styles.reviewComment}>{rev.comment}</Text>
+                  ) : null}
+                  {rev.vendorReply ? (
+                    <View style={styles.vendorReplyBox}>
+                      <Text style={styles.vendorReplyLabel}>Shop Reply</Text>
+                      <Text style={styles.vendorReplyText}>{rev.vendorReply}</Text>
+                    </View>
+                  ) : null}
+                </View>
+              ))}
+            </View>
+          ) : (
+            <Text style={styles.reviewsEmptyText}>
+              No customer reviews yet. Order from this store to leave the first rating!
+            </Text>
+          )}
+        </View>
       </ScrollView>
 
       {cartItemCount > 0 ? (
@@ -796,5 +835,71 @@ const styles = StyleSheet.create({
     color: colors.status.success,
     fontSize: 13,
     fontWeight: '800',
+  },
+  reviewsSection: {
+    marginTop: spacing.lg,
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.neutral[200],
+  },
+  reviewsHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: spacing.sm,
+  },
+  reviewsHeading: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: colors.neutral[900],
+  },
+  reviewsList: {
+    gap: spacing.sm,
+  },
+  reviewCard: {
+    borderTopWidth: 1,
+    borderTopColor: colors.neutral[100],
+    paddingTop: spacing.sm,
+    gap: 4,
+  },
+  reviewTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  reviewerName: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.neutral[800],
+  },
+  reviewComment: {
+    fontSize: 13,
+    color: colors.neutral[600],
+    lineHeight: 18,
+  },
+  vendorReplyBox: {
+    marginTop: 4,
+    backgroundColor: colors.brand[50],
+    borderLeftWidth: 3,
+    borderLeftColor: colors.brand[500],
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 6,
+    borderRadius: radii.sm,
+  },
+  vendorReplyLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.brand[700],
+  },
+  vendorReplyText: {
+    fontSize: 12,
+    color: colors.neutral[700],
+    marginTop: 2,
+  },
+  reviewsEmptyText: {
+    fontSize: 13,
+    color: colors.neutral[500],
   },
 });

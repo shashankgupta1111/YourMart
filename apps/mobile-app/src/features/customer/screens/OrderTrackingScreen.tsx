@@ -15,7 +15,9 @@ import { OrderStatus, PaymentMethod } from '@yourmart/shared-types';
 import { formatCurrency } from '@yourmart/shared-utils';
 import { EmptyState, ErrorState, Icon, LoadingState } from '../../../components';
 import { colors, radii, spacing, theme, typography } from '../../../theme';
-import { useCancelOrderMutation, useOrderDetailQuery } from '../hooks/useCustomerQueries';
+import { useCancelOrderMutation, useOrderDetailQuery, useOrderReviewQuery } from '../hooks/useCustomerQueries';
+import { OrderReviewModal } from '../components/OrderReviewModal';
+import { StarRating } from '../../../components';
 import { extractCustomerErrorMessage } from '../api/customerApi';
 import { CustomerFeatureStackParamList } from '../types';
 import { realtimeClient } from '../../../services/realtime';
@@ -78,10 +80,13 @@ const STATUS_PROGRESS_RANK: Record<OrderStatus, number> = {
 export function OrderTrackingScreen({ route, navigation }: OrderTrackingScreenProps) {
   const orderId = route.params?.orderId ?? '';
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+  const [showReviewModal, setShowReviewModal] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelError, setCancelError] = useState<string | null>(null);
 
   const orderQuery = useOrderDetailQuery(orderId);
+  const isDelivered = orderQuery.data?.status === OrderStatus.DELIVERED;
+  const reviewQuery = useOrderReviewQuery(orderId, isDelivered);
   const cancelOrder = useCancelOrderMutation();
 
   useEffect(() => {
@@ -253,6 +258,49 @@ export function OrderTrackingScreen({ route, navigation }: OrderTrackingScreenPr
           </View>
         </View>
 
+        {/* Post-Delivery Rating Card (Shop, Items & Rider) */}
+        {isDelivered ? (
+          <View style={styles.card} testID="tracking-review-card">
+            <Text style={styles.sectionTitle}>Rate Your Experience</Text>
+            {reviewQuery.data?.shopReview || reviewQuery.data?.riderReview ? (
+              <View style={styles.reviewSummaryBox}>
+                {reviewQuery.data.shopReview ? (
+                  <View style={styles.reviewSummaryRow}>
+                    <Text style={styles.reviewSummaryLabel}>Shop</Text>
+                    <StarRating value={reviewQuery.data.shopReview.rating} size={16} />
+                  </View>
+                ) : null}
+                {reviewQuery.data.riderReview ? (
+                  <View style={styles.reviewSummaryRow}>
+                    <Text style={styles.reviewSummaryLabel}>Delivery Partner</Text>
+                    <StarRating value={reviewQuery.data.riderReview.rating} size={16} />
+                  </View>
+                ) : null}
+                {reviewQuery.data.itemReviews.length > 0 ? (
+                  <Text style={styles.reviewSummaryMeta}>
+                    {reviewQuery.data.itemReviews.length} item(s) rated
+                  </Text>
+                ) : null}
+              </View>
+            ) : (
+              <Text style={styles.reviewPromptText}>
+                How was the shop, your items, and the delivery partner?
+              </Text>
+            )}
+            <TouchableOpacity
+              style={styles.rateBtn}
+              onPress={() => setShowReviewModal(true)}
+              testID="tracking-rate-order-button"
+            >
+              <Text style={styles.rateBtnText}>
+                {reviewQuery.data?.shopReview || reviewQuery.data?.riderReview
+                  ? 'Edit Rating'
+                  : 'Rate Shop, Items & Rider'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
         {/* Cancel Order Action (only while PENDING or ACCEPTED) */}
         {canCancel ? (
           <View style={styles.card} testID="tracking-cancel-section">
@@ -310,6 +358,13 @@ export function OrderTrackingScreen({ route, navigation }: OrderTrackingScreenPr
           <Text style={styles.homeBtnText}>Back to Home</Text>
         </TouchableOpacity>
       </ScrollView>
+
+      <OrderReviewModal
+        visible={showReviewModal}
+        onClose={() => setShowReviewModal(false)}
+        order={order}
+        existingReview={reviewQuery.data}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -578,5 +633,39 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: typography.fontSize.body,
     fontWeight: '800',
+  },
+  reviewPromptText: {
+    fontSize: 13,
+    color: colors.neutral[600],
+    marginBottom: spacing.sm,
+  },
+  reviewSummaryBox: {
+    gap: 6,
+    marginBottom: spacing.sm,
+  },
+  reviewSummaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  reviewSummaryLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.neutral[700],
+  },
+  reviewSummaryMeta: {
+    fontSize: 12,
+    color: colors.neutral[500],
+  },
+  rateBtn: {
+    backgroundColor: colors.brand[600],
+    borderRadius: radii.md,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  rateBtnText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '700',
   },
 });

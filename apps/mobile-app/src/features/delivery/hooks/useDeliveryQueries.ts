@@ -11,6 +11,7 @@ import {
   DeliveryRecordResult,
   DeliveryTrackingEvent,
   RegisterPartnerPayload,
+  RiderReviewsResponse,
   UpdateAvailabilityPayload,
   UpdateLocationPayload,
 } from '../api/deliveryApi';
@@ -22,6 +23,7 @@ export const DELIVERY_QUERY_KEYS = {
   availableJobs: [UserRole.DELIVERY_PARTNER, 'jobs', 'available'] as const,
   activeDelivery: [UserRole.DELIVERY_PARTNER, 'jobs', 'active'] as const,
   earnings: [UserRole.DELIVERY_PARTNER, 'earnings'] as const,
+  reviews: [UserRole.DELIVERY_PARTNER, 'reviews'] as const,
 };
 
 export interface DeliveryPartnerBootstrapState {
@@ -98,6 +100,14 @@ export function useDeliveryEarningsQuery(enabled = true) {
   return useQuery<DeliveryEarningsSummary>({
     queryKey: DELIVERY_QUERY_KEYS.earnings,
     queryFn: () => deliveryApi.getEarnings(),
+    enabled,
+  });
+}
+
+export function useRiderReviewsQuery(enabled = true, page = 1, limit = 10) {
+  return useQuery<RiderReviewsResponse>({
+    queryKey: [...DELIVERY_QUERY_KEYS.reviews, page, limit],
+    queryFn: () => deliveryApi.getRiderReviews({ page, limit }),
     enabled,
   });
 }

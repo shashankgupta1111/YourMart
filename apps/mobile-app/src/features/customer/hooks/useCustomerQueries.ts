@@ -12,6 +12,7 @@ import {
   NearbyShopsParams,
   RazorpayOrderPayload,
   ShopProductsParams,
+  SubmitOrderReviewPayload,
   UpdateAddressPayload,
   UpdateCartItemPayload,
   VerifyRazorpayPaymentPayload,
@@ -50,6 +51,12 @@ export const customerQueryKeys = {
     [UserRole.CUSTOMER, 'orders', page, limit] as const,
   orderDetail: (orderId: string) =>
     [UserRole.CUSTOMER, 'order-detail', orderId] as const,
+  orderReview: (orderId: string) =>
+    [UserRole.CUSTOMER, 'order-review', orderId] as const,
+  shopReviews: (shopId: string, page = 1, limit = 10) =>
+    [UserRole.CUSTOMER, 'shop-reviews', shopId, page, limit] as const,
+  productReviews: (shopProductId: string, page = 1, limit = 10) =>
+    [UserRole.CUSTOMER, 'product-reviews', shopProductId, page, limit] as const,
 };
 
 // ---------------------------------------------------------------------------
@@ -424,5 +431,63 @@ export function useCancelOrderMutation() {
       });
       void queryClient.invalidateQueries({ queryKey: [UserRole.CUSTOMER, 'orders'] });
     },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Ratings & Reviews
+// ---------------------------------------------------------------------------
+
+export function useOrderReviewQuery(orderId: string, enabled = true) {
+  return useQuery({
+    queryKey: customerQueryKeys.orderReview(orderId),
+    queryFn: () => customerApi.getOrderReview(orderId),
+    enabled: Boolean(orderId) && enabled,
+  });
+}
+
+export function useSubmitOrderReviewMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (payload: SubmitOrderReviewPayload) =>
+      customerApi.submitOrderReview(payload),
+    onSuccess: (_data, variables) => {
+      void queryClient.invalidateQueries({
+        queryKey: customerQueryKeys.orderReview(variables.orderId),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: [UserRole.CUSTOMER, 'shop-reviews'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: [UserRole.CUSTOMER, 'product-reviews'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: [UserRole.CUSTOMER, 'home'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: [UserRole.CUSTOMER, 'nearby-shops'],
+      });
+    },
+  });
+}
+
+export function useShopReviewsQuery(shopId: string, page = 1, limit = 10) {
+  return useQuery({
+    queryKey: customerQueryKeys.shopReviews(shopId, page, limit),
+    queryFn: () => customerApi.listShopReviews(shopId, { page, limit }),
+    enabled: Boolean(shopId),
+  });
+}
+
+export function useProductReviewsQuery(
+  shopProductId: string,
+  page = 1,
+  limit = 10,
+) {
+  return useQuery({
+    queryKey: customerQueryKeys.productReviews(shopProductId, page, limit),
+    queryFn: () => customerApi.listProductReviews(shopProductId, { page, limit }),
+    enabled: Boolean(shopProductId),
   });
 }

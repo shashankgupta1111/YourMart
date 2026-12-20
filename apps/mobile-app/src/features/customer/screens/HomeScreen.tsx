@@ -20,6 +20,7 @@ import {
   Icon,
   IconName,
   ILLUSTRATIONS,
+  RatingBadge,
   RemoteImage,
   ShopCardSkeleton,
 } from '../../../components';
@@ -549,10 +550,11 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
                           </Text>
                         </View>
 
-                        <View style={styles.ratingBadge}>
-                          <Icon name="star" size={12} color="#ffffff" />
-                          <Text style={styles.ratingText}>4.8</Text>
-                        </View>
+                        <RatingBadge
+                          averageRating={shop.averageRating}
+                          ratingCount={shop.ratingCount}
+                          compact
+                        />
                       </View>
 
                       <View style={styles.shopMetaRow}>

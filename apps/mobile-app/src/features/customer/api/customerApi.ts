@@ -49,6 +49,8 @@ export interface NearbyShopItem {
   minOrderAmount: number | string;
   isOpen: boolean;
   isVerified: boolean;
+  averageRating?: number | string;
+  ratingCount?: number;
   distanceKm: number;
   isDeliverable?: boolean;
   category?: VendorCategoryItem | null;
@@ -123,6 +125,8 @@ export interface ShopProductListing {
   price: number | string;
   mrp?: number | string | null;
   isActive: boolean;
+  averageRating?: number | string;
+  ratingCount?: number;
   product: MasterProductDto;
   inventory?: ProductInventoryDto | null;
   variants?: ProductVariantDto[];
@@ -131,6 +135,100 @@ export interface ShopProductListing {
     name: string;
     vendorId?: string;
     isOpen: boolean;
+  };
+}
+
+export interface RatingDistribution {
+  1: number;
+  2: number;
+  3: number;
+  4: number;
+  5: number;
+}
+
+export interface RatingSummaryDto {
+  averageRating: number;
+  ratingCount: number;
+  distribution: RatingDistribution;
+}
+
+export interface ShopReviewItemDto {
+  id: string;
+  orderId?: string | null;
+  rating: number;
+  comment?: string | null;
+  photoUrls?: string[];
+  vendorReply?: string | null;
+  vendorRepliedAt?: string | null;
+  createdAt: string;
+  customerName: string;
+}
+
+export interface ProductReviewItemDto {
+  id: string;
+  orderId: string;
+  rating: number;
+  comment?: string | null;
+  createdAt: string;
+  customerName: string;
+}
+
+export interface ShopReviewsResponse {
+  summary: RatingSummaryDto;
+  items: ShopReviewItemDto[];
+  meta: PaginatedMeta;
+}
+
+export interface ProductReviewsResponse {
+  summary: RatingSummaryDto;
+  items: ProductReviewItemDto[];
+  meta: PaginatedMeta;
+}
+
+export interface OrderReviewStateDto {
+  orderId: string;
+  canReview: boolean;
+  canRateRider: boolean;
+  riderName?: string | null;
+  shopReview?: {
+    id: string;
+    rating: number;
+    comment?: string | null;
+    vendorReply?: string | null;
+    vendorRepliedAt?: string | null;
+    createdAt: string;
+  } | null;
+  itemReviews: Array<{
+    id: string;
+    orderItemId: string;
+    shopProductId: string;
+    rating: number;
+    comment?: string | null;
+  }>;
+  riderReview?: {
+    id: string;
+    rating: number;
+    tags: string[];
+    comment?: string | null;
+  } | null;
+}
+
+export interface SubmitOrderReviewPayload {
+  orderId: string;
+  shop?: {
+    rating: number;
+    comment?: string;
+    photoUrls?: string[];
+  };
+  items?: Array<{
+    orderItemId: string;
+    rating: number;
+    comment?: string;
+  }>;
+  rider?: {
+    rating: number;
+    tags?: string[];
+    comment?: string;
   };
 }
 
@@ -637,6 +735,50 @@ export const customerApi = {
   async getMe(): Promise<AuthSessionUser> {
     const client = getCustomerApiClient();
     const response = await client.get<AuthSessionUser>('/auth/me');
+    return response.data;
+  },
+
+  async getOrderReview(orderId: string): Promise<OrderReviewStateDto> {
+    const client = getCustomerApiClient();
+    const response = await client.get<OrderReviewStateDto>(
+      `/reviews/orders/${orderId}`,
+    );
+    return response.data;
+  },
+
+  async submitOrderReview(
+    payload: SubmitOrderReviewPayload,
+  ): Promise<OrderReviewStateDto> {
+    const client = getCustomerApiClient();
+    const { orderId, ...body } = payload;
+    const response = await client.post<OrderReviewStateDto>(
+      `/reviews/orders/${orderId}`,
+      body,
+    );
+    return response.data;
+  },
+
+  async listShopReviews(
+    shopId: string,
+    params?: { page?: number; limit?: number },
+  ): Promise<ShopReviewsResponse> {
+    const client = getCustomerApiClient();
+    const response = await client.get<ShopReviewsResponse>(
+      `/reviews/shops/${shopId}`,
+      { params },
+    );
+    return response.data;
+  },
+
+  async listProductReviews(
+    shopProductId: string,
+    params?: { page?: number; limit?: number },
+  ): Promise<ProductReviewsResponse> {
+    const client = getCustomerApiClient();
+    const response = await client.get<ProductReviewsResponse>(
+      `/reviews/products/${shopProductId}`,
+      { params },
+    );
     return response.data;
   },
 };
