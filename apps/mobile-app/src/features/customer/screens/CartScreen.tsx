@@ -9,8 +9,14 @@ import {
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatCurrency } from '@yourmart/shared-utils';
-import { EmptyState, ErrorState, Icon, LoadingState } from '../../../components';
-import { colors, radii, spacing, theme, typography } from '../../../theme';
+import {
+  EmptyState,
+  ErrorState,
+  Icon,
+  LoadingState,
+  RemoteImage,
+} from '../../../components';
+import { colors, radii, spacing, theme } from '../../../theme';
 import {
   useCartQuery,
   useSyncCartToServerMutation,
@@ -108,21 +114,28 @@ export function CartScreen({ navigation }: CartScreenProps) {
 
   return (
     <View style={styles.screen}>
-      <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
         {/* Shop Header */}
         <View style={styles.shopBanner}>
           <View style={styles.shopBannerInfo}>
-            <Icon name="store" size={18} color={colors.brand[600]} />
+            <View style={styles.shopIconBox}>
+              <Icon name="store" size={20} color={colors.brand[700]} />
+            </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.shopName} testID="cart-shop-name">
                 {cart.shop?.name ?? 'Active Store'}
               </Text>
               <Text style={styles.shopSub}>
-                {cart.itemCount} {cart.itemCount === 1 ? 'item' : 'items'} in basket
+                {cart.itemCount} {cart.itemCount === 1 ? 'item' : 'items'} · 15 min delivery
               </Text>
             </View>
           </View>
           <TouchableOpacity
+            style={styles.clearBtn}
             onPress={handleClearCart}
             disabled={syncCartToServer.isPending}
             testID="cart-clear-button"
@@ -133,6 +146,7 @@ export function CartScreen({ navigation }: CartScreenProps) {
 
         {belowMinOrder ? (
           <View style={styles.warningBanner} testID="cart-min-order-warning">
+            <Icon name="alert" size={16} color={colors.accent.amberDark} />
             <Text style={styles.warningText}>
               Add {formatCurrency(minOrderAmount - cart.subtotal)} more to reach the{' '}
               {formatCurrency(minOrderAmount)} minimum order for this store.
@@ -147,15 +161,28 @@ export function CartScreen({ navigation }: CartScreenProps) {
         ) : null}
 
         {/* Items */}
-        <View testID="cart-items-list">
+        <View testID="cart-items-list" style={styles.itemsList}>
           {cart.items.map((item) => (
             <View
               key={item.id}
               style={styles.itemCard}
               testID={`cart-item-${item.id}`}
             >
+              <View style={styles.itemThumbBox}>
+                <RemoteImage
+                  uri={item.image}
+                  style={styles.itemThumb}
+                  resizeMode="contain"
+                  fallbackIcon="package"
+                  fallbackIconSize={22}
+                  fallbackBackgroundColor="transparent"
+                />
+              </View>
+
               <View style={styles.itemDetails}>
-                <Text style={styles.itemName}>{item.productName}</Text>
+                <Text style={styles.itemName} numberOfLines={2}>
+                  {item.productName}
+                </Text>
                 <Text style={styles.itemUnitPrice}>
                   {formatCurrency(item.unitPrice)} each
                 </Text>
@@ -209,10 +236,13 @@ export function CartScreen({ navigation }: CartScreenProps) {
               {formatCurrency(cart.subtotal)}
             </Text>
           </View>
-          <Text style={styles.summaryHint}>
-            Delivery fee, hygienic packaging, GST, and coupon savings are calculated at
-            checkout.
-          </Text>
+          <View style={styles.summaryDivider} />
+          <View style={styles.couponHintRow}>
+            <Icon name="zap" size={14} color={colors.brand[600]} />
+            <Text style={styles.summaryHint}>
+              Apply coupon WELCOME50 at checkout. Delivery fee & GST are calculated next.
+            </Text>
+          </View>
         </View>
       </ScrollView>
 
@@ -237,6 +267,9 @@ export function CartScreen({ navigation }: CartScreenProps) {
               ? 'Syncing basket...'
               : `Proceed to Checkout · ${formatCurrency(cart.subtotal)}`}
           </Text>
+          {!syncCartToServer.isPending ? (
+            <Icon name="arrow-right" size={16} color="#ffffff" />
+          ) : null}
         </TouchableOpacity>
       </View>
     </View>
@@ -246,113 +279,150 @@ export function CartScreen({ navigation }: CartScreenProps) {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: theme.surface.background,
+    backgroundColor: '#f4f7f6',
   },
   container: {
     flex: 1,
   },
   content: {
     padding: spacing.md,
-    paddingBottom: 100,
+    paddingBottom: 120,
+    gap: spacing.md,
   },
   shopBanner: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    justifyContent: 'space-between',
     backgroundColor: '#ffffff',
-    borderRadius: radii.lg,
-    padding: spacing.md,
+    borderRadius: 18,
+    padding: 14,
     borderWidth: 1,
     borderColor: colors.neutral[200],
-    marginBottom: spacing.md,
+    ...theme.shadow.card,
   },
   shopBannerInfo: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-    flex: 1,
+    gap: 12,
+  },
+  shopIconBox: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: colors.brand[50],
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   shopName: {
-    fontSize: typography.fontSize.subheading,
-    fontWeight: '700',
+    fontSize: 16,
+    fontWeight: '800',
     color: colors.neutral[900],
   },
   shopSub: {
-    fontSize: typography.fontSize.caption,
+    fontSize: 12,
     color: colors.neutral[500],
+    marginTop: 2,
+  },
+  clearBtn: {
+    backgroundColor: '#fef2f2',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radii.full,
   },
   clearText: {
-    fontSize: typography.fontSize.caption,
+    fontSize: 12,
     fontWeight: '700',
     color: colors.status.error,
   },
   warningBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
     backgroundColor: '#fffbeb',
     borderWidth: 1,
     borderColor: '#fde68a',
-    borderRadius: radii.md,
-    padding: spacing.sm,
-    marginBottom: spacing.md,
+    borderRadius: 14,
+    padding: 12,
   },
   warningText: {
-    fontSize: typography.fontSize.caption,
-    color: '#92400e',
+    flex: 1,
+    fontSize: 12,
     fontWeight: '600',
+    color: colors.accent.amberDark,
+    lineHeight: 17,
   },
   errorBanner: {
     backgroundColor: '#fef2f2',
-    borderRadius: radii.md,
-    padding: spacing.sm,
-    marginBottom: spacing.md,
+    borderWidth: 1,
+    borderColor: '#fecaca',
+    borderRadius: 14,
+    padding: 12,
   },
   errorText: {
-    fontSize: typography.fontSize.caption,
-    color: colors.status.error,
+    fontSize: 12,
     fontWeight: '600',
+    color: colors.status.error,
+  },
+  itemsList: {
+    gap: 10,
   },
   itemCard: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    alignItems: 'center',
     backgroundColor: '#ffffff',
-    borderRadius: radii.lg,
-    padding: spacing.md,
-    marginBottom: spacing.sm,
+    borderRadius: 18,
+    padding: 12,
     borderWidth: 1,
     borderColor: colors.neutral[200],
-    gap: spacing.md,
+    gap: 12,
+    ...theme.shadow.card,
+  },
+  itemThumbBox: {
+    width: 58,
+    height: 58,
+    borderRadius: 14,
+    backgroundColor: '#f6faf8',
+    borderWidth: 1,
+    borderColor: colors.neutral[100],
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 6,
+  },
+  itemThumb: {
+    width: 44,
+    height: 44,
   },
   itemDetails: {
     flex: 1,
+    gap: 2,
   },
   itemName: {
-    fontSize: typography.fontSize.body,
+    fontSize: 14,
     fontWeight: '700',
     color: colors.neutral[900],
   },
   itemUnitPrice: {
-    fontSize: typography.fontSize.caption,
+    fontSize: 12,
     color: colors.neutral[500],
-    marginTop: 2,
   },
   outOfStockWarning: {
     fontSize: 11,
-    color: colors.status.error,
     fontWeight: '700',
-    marginTop: 4,
+    color: colors.status.error,
   },
   removeLink: {
     fontSize: 12,
-    color: colors.neutral[500],
-    fontWeight: '600',
-    marginTop: 8,
-    textDecorationLine: 'underline',
+    fontWeight: '700',
+    color: colors.status.error,
+    marginTop: 4,
   },
   itemRight: {
     alignItems: 'flex-end',
-    justifyContent: 'space-between',
+    gap: 8,
   },
   itemTotal: {
-    fontSize: typography.fontSize.subheading,
+    fontSize: 15,
     fontWeight: '800',
     color: colors.neutral[900],
   },
@@ -360,8 +430,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.brand[600],
-    borderRadius: radii.md,
-    marginTop: spacing.sm,
+    borderRadius: 10,
+    overflow: 'hidden',
   },
   stepperBtn: {
     paddingHorizontal: 10,
@@ -374,18 +444,19 @@ const styles = StyleSheet.create({
   },
   stepperQty: {
     color: '#ffffff',
-    fontSize: typography.fontSize.caption,
+    fontSize: 13,
     fontWeight: '800',
-    minWidth: 20,
+    minWidth: 18,
     textAlign: 'center',
   },
   summaryCard: {
     backgroundColor: '#ffffff',
-    borderRadius: radii.lg,
+    borderRadius: 18,
     padding: spacing.md,
     borderWidth: 1,
     borderColor: colors.neutral[200],
-    marginTop: spacing.sm,
+    gap: 10,
+    ...theme.shadow.card,
   },
   summaryRow: {
     flexDirection: 'row',
@@ -393,38 +464,57 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   summaryLabel: {
-    fontSize: typography.fontSize.body,
+    fontSize: 14,
     fontWeight: '700',
-    color: colors.neutral[800],
+    color: colors.neutral[700],
   },
   summaryValue: {
-    fontSize: typography.fontSize.heading,
+    fontSize: 18,
     fontWeight: '800',
     color: colors.neutral[900],
   },
+  summaryDivider: {
+    height: 1,
+    backgroundColor: colors.neutral[100],
+  },
+  couponHintRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   summaryHint: {
+    flex: 1,
     fontSize: 12,
     color: colors.neutral[500],
-    marginTop: 6,
+    lineHeight: 17,
   },
   footer: {
-    padding: spacing.md,
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
     backgroundColor: '#ffffff',
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.md,
     borderTopWidth: 1,
     borderTopColor: colors.neutral[200],
+    ...theme.shadow.elevated,
   },
   checkoutBtn: {
-    backgroundColor: colors.brand[600],
-    borderRadius: radii.lg,
-    paddingVertical: 15,
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: colors.brand[600],
+    borderRadius: 16,
+    paddingVertical: 15,
   },
   checkoutBtnDisabled: {
     backgroundColor: colors.neutral[300],
   },
   checkoutBtnText: {
     color: '#ffffff',
-    fontSize: typography.fontSize.body,
+    fontSize: 15,
     fontWeight: '800',
   },
 });

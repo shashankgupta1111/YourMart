@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Image,
   ScrollView,
   StyleSheet,
   Text,
@@ -18,6 +19,8 @@ import {
   ErrorState,
   Icon,
   IconName,
+  ILLUSTRATIONS,
+  RemoteImage,
   ShopCardSkeleton,
 } from '../../../components';
 import { colors, radii, spacing, theme, typography } from '../../../theme';
@@ -44,6 +47,15 @@ export interface HomeScreenProps {
   navigation: HomeScreenNavigationProp;
 }
 
+const CATEGORY_TINTS = [
+  '#ecfdf5',
+  '#fffbeb',
+  '#eff6ff',
+  '#fef2f2',
+  '#f5f3ff',
+  '#f0fdf4',
+];
+
 function pickCategoryIcon(slug: string): IconName {
   const normalized = slug.toLowerCase();
   if (normalized.includes('fruit')) return 'fruit';
@@ -52,6 +64,14 @@ function pickCategoryIcon(slug: string): IconName {
   if (normalized.includes('bak') || normalized.includes('bread')) return 'bakery';
   if (normalized.includes('snack')) return 'snacks';
   return 'store';
+}
+
+function estimateDeliveryEta(distanceKm?: number): string {
+  if (typeof distanceKm !== 'number' || Number.isNaN(distanceKm)) {
+    return '15-20 min';
+  }
+  const minMins = Math.max(10, Math.round(10 + distanceKm * 3));
+  return `${minMins}-${minMins + 6} min`;
 }
 
 export function HomeScreen({ navigation }: HomeScreenProps) {
@@ -129,272 +149,417 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
   return (
     <View style={styles.screen}>
       <ScrollView
-        style={[styles.container, { paddingTop: insets.top > 0 ? insets.top : spacing.md }]}
-        contentContainerStyle={styles.content}
+        style={styles.container}
+        contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
         testID="customer-home-scroll"
       >
-        {/* Address Selector Header */}
-        <View style={styles.header}>
-          <TouchableOpacity
-            style={styles.locationSelector}
-            onPress={() => navigation.navigate('AddressBook')}
-            activeOpacity={0.8}
-            testID="home-address-selector"
-          >
-            <Text style={styles.locationSubtitle}>DELIVERING TO</Text>
-            <View style={styles.locationRow}>
-              <Icon name="pin" size={16} color={colors.brand[600]} />
-              <Text style={styles.locationTitle} numberOfLines={1}>
-                {selectedAddress
-                  ? `${selectedAddress.label ? `${selectedAddress.label} · ` : ''}${selectedAddress.street}, ${selectedAddress.city}`
-                  : 'Select delivery address'}
-              </Text>
-            </View>
-          </TouchableOpacity>
-
-          <View style={styles.headerActions}>
+        {/* Premium Emerald Header */}
+        <View
+          style={[
+            styles.heroHeader,
+            { paddingTop: Math.max(insets.top + 10, spacing.md) },
+          ]}
+        >
+          <View style={styles.headerRow}>
             <TouchableOpacity
-              style={styles.cartIconBtn}
-              onPress={() => navigation.navigate('Cart')}
+              style={styles.locationSelector}
+              onPress={() => navigation.navigate('AddressBook')}
               activeOpacity={0.8}
-              testID="home-cart-button"
+              testID="home-address-selector"
             >
-              <Icon name="cart" size={18} color={colors.brand[700]} />
-              {cartItemCount > 0 ? (
-                <View style={styles.cartBadge} testID="home-cart-badge">
-                  <Text style={styles.cartBadgeText}>{cartItemCount}</Text>
-                </View>
-              ) : null}
+              <View style={styles.etaPillRow}>
+                <Icon name="zap" size={12} color={colors.accent.amber} />
+                <Text style={styles.locationSubtitle}>DELIVERY IN 15 MINS</Text>
+              </View>
+              <View style={styles.locationRow}>
+                <Icon name="pin" size={15} color={colors.brand[200]} />
+                <Text style={styles.locationTitle} numberOfLines={1}>
+                  {selectedAddress
+                    ? `${selectedAddress.label ? `${selectedAddress.label} · ` : ''}${selectedAddress.street}, ${selectedAddress.city}`
+                    : 'Select delivery address'}
+                </Text>
+              </View>
             </TouchableOpacity>
 
-            <TouchableOpacity
-              style={styles.profileBtn}
-              onPress={() => navigation.navigate('CustomerProfileTab')}
-              activeOpacity={0.8}
-              testID="home-profile-button"
-            >
-              <Text style={styles.profileAvatar}>{initials}</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* Search Input */}
-        <View style={styles.searchBar}>
-          <Icon name="search" size={18} color={colors.neutral[400]} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search shops, groceries, dairy, snacks..."
-            placeholderTextColor={colors.neutral[400]}
-            value={searchText}
-            onChangeText={setSearchText}
-            testID="home-search-input"
-          />
-          {searchText.length > 0 ? (
-            <TouchableOpacity
-              onPress={() => setSearchText('')}
-              testID="home-search-clear"
-            >
-              <Text style={styles.clearSearchText}>Clear</Text>
-            </TouchableOpacity>
-          ) : null}
-        </View>
-
-        {/* Catalogue Search Matches */}
-        {trimmedSearch.length >= 2 &&
-        catalogueSearchQuery.data &&
-        catalogueSearchQuery.data.length > 0 ? (
-          <View style={styles.catalogueSection} testID="home-catalogue-matches">
-            <Text style={styles.sectionTitle}>Catalogue Matches</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              {catalogueSearchQuery.data.slice(0, 8).map((product) => (
-                <View key={product.id} style={styles.catalogueChip}>
-                  <Text style={styles.catalogueChipTitle} numberOfLines={1}>
-                    {product.name}
-                  </Text>
-                  {product.brand ? (
-                    <Text style={styles.catalogueChipBrand} numberOfLines={1}>
-                      {product.brand}
-                    </Text>
-                  ) : null}
-                </View>
-              ))}
-            </ScrollView>
-          </View>
-        ) : null}
-
-        {/* Categories Strip */}
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Browse Categories</Text>
-          {selectedCategoryId ? (
-            <TouchableOpacity
-              onPress={() => setSelectedCategoryId(undefined)}
-              testID="home-clear-category"
-            >
-              <Text style={styles.sectionAction}>All</Text>
-            </TouchableOpacity>
-          ) : null}
-        </View>
-
-        {homeQuery.isLoading ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.rowScroll}>
-            <CategorySkeleton />
-            <CategorySkeleton />
-            <CategorySkeleton />
-            <CategorySkeleton />
-          </ScrollView>
-        ) : categories.length > 0 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.rowScroll}>
-            {categories.map((cat) => {
-              const isSelected = selectedCategoryId === cat.id;
-              return (
-                <TouchableOpacity
-                  key={cat.id}
-                  style={styles.categoryCard}
-                  onPress={() =>
-                    setSelectedCategoryId(isSelected ? undefined : cat.id)
-                  }
-                  activeOpacity={0.8}
-                  testID={`home-category-${cat.id}`}
-                >
-                  <View
-                    style={[
-                      styles.categoryIconCircle,
-                      isSelected && styles.categoryIconCircleActive,
-                    ]}
-                  >
-                    <Icon
-                      name={pickCategoryIcon(cat.slug || cat.name)}
-                      size={22}
-                      color={isSelected ? '#ffffff' : colors.brand[600]}
-                    />
-                  </View>
-                  <Text
-                    style={[
-                      styles.categoryName,
-                      isSelected && styles.categoryNameActive,
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {cat.name}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        ) : null}
-
-        {/* Nearby Shops Feed */}
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>
-            {selectedCategoryId || trimmedSearch ? 'Matching Nearby Shops' : 'Nearby Open Shops'}
-          </Text>
-          <TouchableOpacity onPress={handleRetry} testID="home-refresh-button">
-            <Text style={styles.sectionAction}>Refresh</Text>
-          </TouchableOpacity>
-        </View>
-
-        {!selectedAddress && !isLoadingFeed && !activeError && displayedShops.length === 0 ? (
-          <EmptyState
-            icon="pin"
-            title="Set your delivery address"
-            description="Add a saved address so we can discover open neighbourhood shops within delivery range."
-            actionLabel="Add Address"
-            onAction={() => navigation.navigate('AddressBook')}
-          />
-        ) : isLoadingFeed ? (
-          <View testID="home-shops-loading">
-            <ShopCardSkeleton />
-            <ShopCardSkeleton />
-            <ShopCardSkeleton />
-          </View>
-        ) : activeError ? (
-          <ErrorState
-            title="Unable to load nearby shops"
-            message={extractCustomerErrorMessage(
-              activeError,
-              'Please check your connection and try again.',
-            )}
-            onRetry={handleRetry}
-          />
-        ) : displayedShops.length === 0 ? (
-          <EmptyState
-            icon="store"
-            title="No deliverable shops found"
-            description="No verified open shops match your current location or filter. Try clearing filters or choosing another address."
-            actionLabel={
-              selectedCategoryId || trimmedSearch ? 'Reset Filters' : 'Change Address'
-            }
-            onAction={() => {
-              if (selectedCategoryId || trimmedSearch) {
-                setSelectedCategoryId(undefined);
-                setSearchText('');
-              } else {
-                navigation.navigate('AddressBook');
-              }
-            }}
-          />
-        ) : (
-          <View testID="home-shops-list">
-            {displayedShops.map((shop) => (
+            <View style={styles.headerActions}>
               <TouchableOpacity
-                key={shop.id}
-                style={styles.shopCard}
-                onPress={() => navigation.navigate('ShopDetail', { shopId: shop.id })}
-                activeOpacity={0.85}
-                testID={`shop-card-${shop.id}`}
+                style={styles.cartIconBtn}
+                onPress={() => navigation.navigate('Cart')}
+                activeOpacity={0.8}
+                testID="home-cart-button"
               >
-                <View style={styles.shopCardHeader}>
-                  <View style={styles.shopInfo}>
-                    <Text style={styles.shopName}>{shop.name}</Text>
-                    <Text style={styles.shopCategory} numberOfLines={1}>
-                      {shop.category?.name ?? shop.description ?? 'Local Marketplace Store'}
-                    </Text>
+                <Icon name="cart" size={18} color="#ffffff" />
+                {cartItemCount > 0 ? (
+                  <View style={styles.cartBadge} testID="home-cart-badge">
+                    <Text style={styles.cartBadgeText}>{cartItemCount}</Text>
                   </View>
-                  <View
-                    style={[
-                      styles.statusPill,
-                      shop.isOpen ? styles.statusOpen : styles.statusClosed,
-                    ]}
+                ) : null}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.profileBtn}
+                onPress={() => navigation.navigate('CustomerProfileTab')}
+                activeOpacity={0.8}
+                testID="home-profile-button"
+              >
+                <Text style={styles.profileAvatar}>{initials}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Elevated Search Bar */}
+          <View style={styles.searchBar}>
+            <Icon name="search" size={18} color={colors.brand[600]} />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search mangoes, milk, bread, shops..."
+              placeholderTextColor={colors.neutral[400]}
+              value={searchText}
+              onChangeText={setSearchText}
+              testID="home-search-input"
+            />
+            {searchText.length > 0 ? (
+              <TouchableOpacity
+                onPress={() => setSearchText('')}
+                style={styles.clearSearchPill}
+                testID="home-search-clear"
+              >
+                <Text style={styles.clearSearchText}>Clear</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        </View>
+
+        <View style={styles.bodyContent}>
+          {/* Promotional Banner */}
+          {trimmedSearch.length === 0 && !selectedCategoryId ? (
+            <View style={styles.promoBanner}>
+              <View style={styles.promoCopy}>
+                <View style={styles.promoTag}>
+                  <Text style={styles.promoTagText}>CODE: WELCOME50</Text>
+                </View>
+                <Text style={styles.promoTitle}>50% OFF your first basket</Text>
+                <Text style={styles.promoSubtitle}>
+                  Fresh fruits, daily dairy & groceries from verified local stores.
+                </Text>
+              </View>
+              <View style={styles.promoArtBox}>
+                <Image
+                  source={ILLUSTRATIONS.groceryBag}
+                  style={styles.promoArtImage}
+                  resizeMode="contain"
+                />
+              </View>
+            </View>
+          ) : null}
+
+          {/* Catalogue Search Matches */}
+          {trimmedSearch.length >= 2 &&
+          catalogueSearchQuery.data &&
+          catalogueSearchQuery.data.length > 0 ? (
+            <View style={styles.catalogueSection} testID="home-catalogue-matches">
+              <Text style={styles.sectionTitle}>Catalogue Matches</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={{ marginTop: spacing.xs }}
+              >
+                {catalogueSearchQuery.data.slice(0, 8).map((product) => (
+                  <View key={product.id} style={styles.catalogueChip}>
+                    <RemoteImage
+                      uri={product.baseImage}
+                      style={styles.catalogueThumb}
+                      fallbackIcon="package"
+                      fallbackIconSize={18}
+                    />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.catalogueChipTitle} numberOfLines={1}>
+                        {product.name}
+                      </Text>
+                      {product.brand ? (
+                        <Text style={styles.catalogueChipBrand} numberOfLines={1}>
+                          {product.brand}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </View>
+                ))}
+              </ScrollView>
+            </View>
+          ) : null}
+
+          {/* Categories Strip */}
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Shop by Category</Text>
+            {selectedCategoryId ? (
+              <TouchableOpacity
+                onPress={() => setSelectedCategoryId(undefined)}
+                testID="home-clear-category"
+              >
+                <Text style={styles.sectionAction}>View All</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+
+          {homeQuery.isLoading ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.rowScroll}>
+              <CategorySkeleton />
+              <CategorySkeleton />
+              <CategorySkeleton />
+              <CategorySkeleton />
+            </ScrollView>
+          ) : categories.length > 0 ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.rowScroll}>
+              {categories.map((cat, index) => {
+                const isSelected = selectedCategoryId === cat.id;
+                const pastelBg = CATEGORY_TINTS[index % CATEGORY_TINTS.length];
+                return (
+                  <TouchableOpacity
+                    key={cat.id}
+                    style={styles.categoryCard}
+                    onPress={() =>
+                      setSelectedCategoryId(isSelected ? undefined : cat.id)
+                    }
+                    activeOpacity={0.8}
+                    testID={`home-category-${cat.id}`}
                   >
-                    <Text
+                    <View
                       style={[
-                        styles.statusPillText,
-                        shop.isOpen ? styles.statusOpenText : styles.statusClosedText,
+                        styles.categoryIconBox,
+                        { backgroundColor: isSelected ? colors.brand[600] : pastelBg },
+                        isSelected && styles.categoryIconBoxActive,
                       ]}
                     >
-                      {shop.isOpen ? 'OPEN' : 'CLOSED'}
+                      {cat.iconUrl ? (
+                        <RemoteImage
+                          uri={cat.iconUrl}
+                          style={styles.categoryIconImg}
+                          fallbackIcon={pickCategoryIcon(cat.slug || cat.name)}
+                          fallbackIconSize={24}
+                          fallbackIconColor={isSelected ? '#ffffff' : colors.brand[600]}
+                          fallbackBackgroundColor="transparent"
+                        />
+                      ) : (
+                        <Icon
+                          name={pickCategoryIcon(cat.slug || cat.name)}
+                          size={24}
+                          color={isSelected ? '#ffffff' : colors.brand[600]}
+                        />
+                      )}
+                    </View>
+                    <Text
+                      style={[
+                        styles.categoryName,
+                        isSelected && styles.categoryNameActive,
+                      ]}
+                      numberOfLines={2}
+                    >
+                      {cat.name}
                     </Text>
-                  </View>
-                </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          ) : null}
 
-                <View style={styles.shopMetaRow}>
-                  <View style={styles.metaItem}>
-                    <Icon name="pin" size={14} color={colors.neutral[500]} />
-                    <Text style={styles.metaText}>
-                      {typeof shop.distanceKm === 'number'
-                        ? `${shop.distanceKm.toFixed(1)} km`
-                        : 'Nearby'}
-                    </Text>
-                  </View>
-
-                  <View style={styles.metaItem}>
-                    <Icon name="clock" size={14} color={colors.neutral[500]} />
-                    <Text style={styles.metaText}>
-                      Min {formatCurrency(Number(shop.minOrderAmount || 0))}
-                    </Text>
-                  </View>
-
-                  {shop._count?.shopProducts !== undefined ? (
-                    <Text style={styles.metaText}>
-                      {shop._count.shopProducts} items
-                    </Text>
-                  ) : null}
-                </View>
-              </TouchableOpacity>
-            ))}
+          {/* Nearby Shops Feed */}
+          <View style={styles.sectionHeader}>
+            <View>
+              <Text style={styles.sectionTitle}>
+                {selectedCategoryId || trimmedSearch
+                  ? 'Matching Nearby Shops'
+                  : 'Nearby Verified Stores'}
+              </Text>
+              <Text style={styles.sectionSubtitle}>
+                {displayedShops.length > 0
+                  ? `${displayedShops.length} stores delivering to your pin`
+                  : 'Fast hyperlocal delivery from trusted merchants'}
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={styles.refreshChip}
+              onPress={handleRetry}
+              testID="home-refresh-button"
+            >
+              <Icon name="refresh" size={13} color={colors.brand[700]} />
+              <Text style={styles.sectionAction}>Refresh</Text>
+            </TouchableOpacity>
           </View>
-        )}
+
+          {!selectedAddress && !isLoadingFeed && !activeError && displayedShops.length === 0 ? (
+            <EmptyState
+              icon="pin"
+              title="Set your delivery address"
+              description="Add a saved address so we can discover open neighbourhood shops within delivery range."
+              actionLabel="Add Address"
+              onAction={() => navigation.navigate('AddressBook')}
+            />
+          ) : isLoadingFeed ? (
+            <View testID="home-shops-loading">
+              <ShopCardSkeleton />
+              <ShopCardSkeleton />
+              <ShopCardSkeleton />
+            </View>
+          ) : activeError ? (
+            <ErrorState
+              title="Unable to load nearby shops"
+              message={extractCustomerErrorMessage(
+                activeError,
+                'Please check your connection and try again.',
+              )}
+              onRetry={handleRetry}
+            />
+          ) : displayedShops.length === 0 ? (
+            <EmptyState
+              icon="store"
+              title="No deliverable shops found"
+              description="No verified open shops match your current location or filter. Try clearing filters or choosing another address."
+              actionLabel={
+                selectedCategoryId || trimmedSearch ? 'Reset Filters' : 'Change Address'
+              }
+              onAction={() => {
+                if (selectedCategoryId || trimmedSearch) {
+                  setSelectedCategoryId(undefined);
+                  setSearchText('');
+                } else {
+                  navigation.navigate('AddressBook');
+                }
+              }}
+            />
+          ) : (
+            <View testID="home-shops-list" style={styles.shopList}>
+              {displayedShops.map((shop) => {
+                const freeDeliveryThreshold = Number(
+                  shop.deliverySettings?.freeDeliveryThreshold ?? 0,
+                );
+                return (
+                  <TouchableOpacity
+                    key={shop.id}
+                    style={styles.shopCard}
+                    onPress={() => navigation.navigate('ShopDetail', { shopId: shop.id })}
+                    activeOpacity={0.88}
+                    testID={`shop-card-${shop.id}`}
+                  >
+                    {/* Cover Banner */}
+                    <View style={styles.shopCoverWrap}>
+                      <RemoteImage
+                        uri={shop.coverImageUrl}
+                        style={styles.shopCoverImage}
+                        resizeMode="cover"
+                        fallbackIcon="store"
+                        fallbackIconSize={36}
+                        fallbackIconColor={colors.brand[600]}
+                        fallbackBackgroundColor={colors.brand[100]}
+                      />
+
+                      {/* Floating Status & ETA Pills */}
+                      <View style={styles.coverOverlayTop}>
+                        <View
+                          style={[
+                            styles.statusPill,
+                            shop.isOpen ? styles.statusOpen : styles.statusClosed,
+                          ]}
+                        >
+                          <View
+                            style={[
+                              styles.statusDot,
+                              {
+                                backgroundColor: shop.isOpen
+                                  ? colors.brand[500]
+                                  : colors.status.error,
+                              },
+                            ]}
+                          />
+                          <Text
+                            style={[
+                              styles.statusPillText,
+                              shop.isOpen ? styles.statusOpenText : styles.statusClosedText,
+                            ]}
+                          >
+                            {shop.isOpen ? 'OPEN' : 'CLOSED'}
+                          </Text>
+                        </View>
+
+                        <View style={styles.etaBadge}>
+                          <Icon name="clock" size={12} color={colors.neutral[800]} />
+                          <Text style={styles.etaBadgeText}>
+                            {estimateDeliveryEta(shop.distanceKm)}
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+
+                    {/* Shop Card Body */}
+                    <View style={styles.shopBody}>
+                      <View style={styles.shopHeaderRow}>
+                        <View style={styles.shopLogoFrame}>
+                          <RemoteImage
+                            uri={shop.logoUrl}
+                            style={styles.shopLogoImg}
+                            resizeMode="contain"
+                            fallbackIcon="store"
+                            fallbackIconSize={22}
+                            fallbackBackgroundColor={colors.brand[50]}
+                          />
+                        </View>
+
+                        <View style={styles.shopInfo}>
+                          <Text style={styles.shopName} numberOfLines={1}>
+                            {shop.name}
+                          </Text>
+                          <Text style={styles.shopCategory} numberOfLines={1}>
+                            {shop.category?.name ?? shop.description ?? 'Local Marketplace Store'}
+                          </Text>
+                        </View>
+
+                        <View style={styles.ratingBadge}>
+                          <Icon name="star" size={12} color="#ffffff" />
+                          <Text style={styles.ratingText}>4.8</Text>
+                        </View>
+                      </View>
+
+                      <View style={styles.shopMetaRow}>
+                        <View style={styles.metaItem}>
+                          <Icon name="pin" size={13} color={colors.brand[600]} />
+                          <Text style={styles.metaText}>
+                            {typeof shop.distanceKm === 'number'
+                              ? `${shop.distanceKm.toFixed(1)} km`
+                              : 'Nearby'}
+                          </Text>
+                        </View>
+
+                        <View style={styles.metaDivider} />
+
+                        <Text style={styles.metaText}>
+                          Min {formatCurrency(Number(shop.minOrderAmount || 0))}
+                        </Text>
+
+                        {shop._count?.shopProducts !== undefined ? (
+                          <>
+                            <View style={styles.metaDivider} />
+                            <Text style={styles.metaText}>
+                              {shop._count.shopProducts} items
+                            </Text>
+                          </>
+                        ) : null}
+
+                        {freeDeliveryThreshold > 0 ? (
+                          <View style={styles.freeDeliveryPill}>
+                            <Text style={styles.freeDeliveryText}>
+                              Free &gt;{formatCurrency(freeDeliveryThreshold)}
+                            </Text>
+                          </View>
+                        ) : null}
+                      </View>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
+        </View>
       </ScrollView>
 
       {/* Floating Active Basket Bar */}
@@ -402,20 +567,25 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
         <TouchableOpacity
           style={styles.floatingCartBar}
           onPress={() => navigation.navigate('Cart')}
-          activeOpacity={0.9}
+          activeOpacity={0.92}
           testID="home-floating-cart-bar"
         >
-          <View>
-            <Text style={styles.floatingCartTitle}>
-              {cartItemCount} {cartItemCount === 1 ? 'item' : 'items'} in basket
-            </Text>
-            <Text style={styles.floatingCartSubtitle}>
-              Subtotal {formatCurrency(cartSubtotal)}
-            </Text>
+          <View style={styles.floatingCartLeft}>
+            <View style={styles.floatingCartCountPill}>
+              <Text style={styles.floatingCartCountText}>{cartItemCount}</Text>
+            </View>
+            <View>
+              <Text style={styles.floatingCartTitle}>
+                {cartItemCount} {cartItemCount === 1 ? 'item' : 'items'} in basket
+              </Text>
+              <Text style={styles.floatingCartSubtitle}>
+                Subtotal {formatCurrency(cartSubtotal)}
+              </Text>
+            </View>
           </View>
           <View style={styles.floatingCartCta}>
             <Text style={styles.floatingCartCtaText}>View Basket</Text>
-            <Icon name="arrow-right" size={16} color="#ffffff" />
+            <Icon name="arrow-right" size={15} color="#ffffff" />
           </View>
         </TouchableOpacity>
       ) : null}
@@ -426,16 +596,22 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: theme.surface.background,
+    backgroundColor: '#f4f7f6',
   },
   container: {
     flex: 1,
   },
-  content: {
-    paddingHorizontal: spacing.md,
+  scrollContent: {
     paddingBottom: 110,
   },
-  header: {
+  heroHeader: {
+    backgroundColor: colors.brand[800],
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.lg,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+  },
+  headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -445,22 +621,27 @@ const styles = StyleSheet.create({
   locationSelector: {
     flex: 1,
   },
+  etaPillRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
   locationSubtitle: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.brand[700],
-    letterSpacing: 0.6,
+    fontSize: 10,
+    fontWeight: '800',
+    color: colors.brand[200],
+    letterSpacing: 0.8,
   },
   locationRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    marginTop: 2,
+    gap: 5,
+    marginTop: 3,
   },
   locationTitle: {
-    fontSize: typography.fontSize.body,
+    fontSize: 15,
     fontWeight: '700',
-    color: colors.neutral[900],
+    color: '#ffffff',
     flex: 1,
   },
   headerActions: {
@@ -472,9 +653,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: colors.brand[50],
-    borderWidth: 1,
-    borderColor: colors.brand[200],
+    backgroundColor: 'rgba(255,255,255,0.16)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -482,29 +661,31 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: -4,
     right: -4,
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: colors.brand[600],
+    minWidth: 19,
+    height: 19,
+    borderRadius: 10,
+    backgroundColor: colors.accent.amber,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 4,
+    borderWidth: 1.5,
+    borderColor: colors.brand[800],
   },
   cartBadgeText: {
-    color: '#ffffff',
+    color: colors.neutral[900],
     fontSize: 10,
-    fontWeight: '800',
+    fontWeight: '900',
   },
   profileBtn: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: colors.brand[600],
+    backgroundColor: '#ffffff',
     alignItems: 'center',
     justifyContent: 'center',
   },
   profileAvatar: {
-    color: '#ffffff',
+    color: colors.brand[800],
     fontSize: 14,
     fontWeight: '800',
   },
@@ -512,13 +693,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#ffffff',
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: colors.neutral[200],
-    paddingHorizontal: spacing.md,
-    paddingVertical: 10,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
     gap: spacing.sm,
-    marginBottom: spacing.md,
+    ...theme.shadow.card,
   },
   searchInput: {
     flex: 1,
@@ -526,23 +705,95 @@ const styles = StyleSheet.create({
     color: colors.neutral[900],
     padding: 0,
   },
+  clearSearchPill: {
+    backgroundColor: colors.brand[50],
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radii.full,
+  },
   clearSearchText: {
-    fontSize: typography.fontSize.caption,
+    fontSize: 11,
     fontWeight: '700',
-    color: colors.brand[600],
+    color: colors.brand[700],
+  },
+  bodyContent: {
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.md,
+  },
+  promoBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#ecfdf5',
+    borderRadius: 20,
+    padding: spacing.md,
+    marginBottom: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.brand[200],
+    gap: spacing.md,
+  },
+  promoCopy: {
+    flex: 1,
+    gap: 4,
+  },
+  promoTag: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.brand[700],
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: radii.full,
+  },
+  promoTagText: {
+    color: '#ffffff',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  promoTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: colors.brand[900],
+    marginTop: 2,
+  },
+  promoSubtitle: {
+    fontSize: 12,
+    color: colors.brand[800],
+    lineHeight: 17,
+  },
+  promoArtBox: {
+    width: 68,
+    height: 68,
+    borderRadius: 20,
+    backgroundColor: '#ffffff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...theme.shadow.card,
+  },
+  promoArtImage: {
+    width: 50,
+    height: 50,
   },
   catalogueSection: {
     marginBottom: spacing.md,
   },
   catalogueChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
     backgroundColor: '#ffffff',
     borderWidth: 1,
     borderColor: colors.neutral[200],
-    borderRadius: radii.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
     marginRight: spacing.sm,
-    maxWidth: 180,
+    width: 195,
+  },
+  catalogueThumb: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: colors.neutral[50],
+    padding: 4,
   },
   catalogueChipTitle: {
     fontSize: typography.fontSize.caption,
@@ -562,90 +813,121 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
   },
   sectionTitle: {
-    fontSize: typography.fontSize.subheading,
-    fontWeight: '700',
+    fontSize: 17,
+    fontWeight: '800',
     color: colors.neutral[900],
+    letterSpacing: -0.2,
+  },
+  sectionSubtitle: {
+    fontSize: 12,
+    color: colors.neutral[500],
+    marginTop: 1,
+  },
+  refreshChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: colors.brand[50],
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radii.full,
   },
   sectionAction: {
     fontSize: typography.fontSize.caption,
     fontWeight: '700',
-    color: colors.brand[600],
+    color: colors.brand[700],
   },
   rowScroll: {
     marginBottom: spacing.md,
   },
   categoryCard: {
     alignItems: 'center',
-    marginRight: spacing.md,
-    width: 72,
+    marginRight: 12,
+    width: 76,
   },
-  categoryIconCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: colors.brand[50],
+  categoryIconBox: {
+    width: 64,
+    height: 64,
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: colors.brand[200],
+    borderColor: 'rgba(0,0,0,0.05)',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 6,
+    padding: 10,
   },
-  categoryIconCircleActive: {
-    backgroundColor: colors.brand[600],
+  categoryIconBoxActive: {
     borderColor: colors.brand[700],
+    borderWidth: 2,
+    ...theme.shadow.card,
+  },
+  categoryIconImg: {
+    width: 42,
+    height: 42,
   },
   categoryName: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontSize: 11,
+    fontWeight: '700',
     color: colors.neutral[700],
     textAlign: 'center',
+    lineHeight: 14,
   },
   categoryNameActive: {
     color: colors.brand[700],
-    fontWeight: '700',
+    fontWeight: '800',
+  },
+  shopList: {
+    gap: spacing.md,
   },
   shopCard: {
     backgroundColor: '#ffffff',
-    borderRadius: radii.lg,
-    padding: spacing.md,
-    marginBottom: spacing.sm,
+    borderRadius: 20,
+    overflow: 'hidden',
     borderWidth: 1,
     borderColor: colors.neutral[200],
     ...theme.shadow.card,
   },
-  shopCardHeader: {
+  shopCoverWrap: {
+    height: 132,
+    width: '100%',
+    backgroundColor: colors.brand[100],
+  },
+  shopCoverImage: {
+    width: '100%',
+    height: '100%',
+  },
+  coverOverlayTop: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    right: 10,
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: spacing.sm,
-  },
-  shopInfo: {
-    flex: 1,
-  },
-  shopName: {
-    fontSize: typography.fontSize.subheading,
-    fontWeight: '700',
-    color: colors.neutral[900],
-  },
-  shopCategory: {
-    fontSize: typography.fontSize.caption,
-    color: colors.neutral[500],
-    marginTop: 2,
+    alignItems: 'center',
   },
   statusPill: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: radii.full,
   },
   statusOpen: {
-    backgroundColor: colors.brand[50],
+    backgroundColor: 'rgba(255,255,255,0.95)',
   },
   statusClosed: {
-    backgroundColor: '#fef2f2',
+    backgroundColor: 'rgba(254,242,242,0.95)',
+  },
+  statusDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
   },
   statusPillText: {
     fontSize: 10,
     fontWeight: '800',
+    letterSpacing: 0.4,
   },
   statusOpenText: {
     color: colors.brand[700],
@@ -653,12 +935,78 @@ const styles = StyleSheet.create({
   statusClosedText: {
     color: colors.status.error,
   },
+  etaBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(255,255,255,0.95)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.full,
+  },
+  etaBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: colors.neutral[800],
+  },
+  shopBody: {
+    padding: spacing.md,
+    paddingTop: 12,
+  },
+  shopHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  shopLogoFrame: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: colors.neutral[200],
+    padding: 6,
+    marginTop: -24,
+    ...theme.shadow.card,
+  },
+  shopLogoImg: {
+    width: '100%',
+    height: '100%',
+  },
+  shopInfo: {
+    flex: 1,
+  },
+  shopName: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: colors.neutral[900],
+  },
+  shopCategory: {
+    fontSize: 12,
+    color: colors.neutral[500],
+    marginTop: 2,
+  },
+  ratingBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: colors.brand[600],
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  ratingText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '800',
+  },
   shopMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-    marginTop: spacing.md,
-    paddingTop: spacing.sm,
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 12,
+    paddingTop: 10,
     borderTopWidth: 1,
     borderTopColor: colors.neutral[100],
   },
@@ -667,43 +1015,83 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
   },
+  metaDivider: {
+    width: 3,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: colors.neutral[300],
+  },
   metaText: {
-    fontSize: typography.fontSize.caption,
+    fontSize: 12,
     color: colors.neutral[600],
     fontWeight: '600',
+  },
+  freeDeliveryPill: {
+    marginLeft: 'auto',
+    backgroundColor: colors.brand[50],
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radii.full,
+  },
+  freeDeliveryText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.brand[700],
   },
   floatingCartBar: {
     position: 'absolute',
     left: spacing.md,
     right: spacing.md,
     bottom: spacing.md,
-    backgroundColor: colors.brand[700],
-    borderRadius: radii.lg,
+    backgroundColor: colors.brand[800],
+    borderRadius: 18,
     paddingHorizontal: spacing.md,
-    paddingVertical: 14,
+    paddingVertical: 13,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     ...theme.shadow.elevated,
   },
+  floatingCartLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  floatingCartCountPill: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  floatingCartCountText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '800',
+  },
   floatingCartTitle: {
     color: '#ffffff',
-    fontSize: typography.fontSize.body,
-    fontWeight: '700',
+    fontSize: 14,
+    fontWeight: '800',
   },
   floatingCartSubtitle: {
-    color: colors.brand[100],
-    fontSize: typography.fontSize.caption,
-    marginTop: 2,
+    color: colors.brand[200],
+    fontSize: 12,
+    marginTop: 1,
   },
   floatingCartCta: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    backgroundColor: colors.brand[600],
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
   },
   floatingCartCtaText: {
     color: '#ffffff',
-    fontSize: typography.fontSize.body,
+    fontSize: 13,
     fontWeight: '800',
   },
 });

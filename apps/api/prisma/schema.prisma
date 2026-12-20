@@ -796,3 +796,20 @@ model FeatureFlag {
 
   @@map("feature_flags")
 }
+
+model MobileAppVersionPolicy {
+  id                  String   @id @default(uuid()) @db.Uuid
+  platform            String   @unique @db.VarChar(20) // 'android' | 'ios'
+  latestVersion       String   @default("1.0.0") @map("latest_version") @db.VarChar(32)
+  minSupportedVersion String   @default("1.0.0") @map("min_supported_version") @db.VarChar(32)
+  softUpdateEnabled   Boolean  @default(false) @map("soft_update_enabled")
+  forceUpdateEnabled  Boolean  @default(false) @map("force_update_enabled")
+  storeUrl            String?  @map("store_url") @db.VarChar(512)
+  updateTitle         String?  @map("update_title") @db.VarChar(150)
+  updateMessage       String?  @map("update_message") @db.Text
+  updatedById         String?  @map("updated_by_id") @db.Uuid
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("mobile_app_version_policies")
+}

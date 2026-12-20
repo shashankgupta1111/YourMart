@@ -10,6 +10,7 @@ import {
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { VendorsService } from './vendors.service';
 import { RejectVendorDto } from './dto/reject-vendor.dto';
+import { AdminCreateVendorDto } from './dto/admin-create-vendor.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -23,6 +24,17 @@ import { UserRole, VerificationStatus } from '@yourmart/shared-types';
 @ApiBearerAuth()
 export class AdminVendorsController {
   constructor(private readonly vendorsService: VendorsService) {}
+
+  @Post()
+  @ApiOperation({ summary: 'Manually create and approve a Vendor Partner from Super Admin' })
+  @ApiResponse({ status: 201, description: 'Vendor Partner created and approved' })
+  @ApiResponse({ status: 409, description: 'Vendor already exists for this phone number' })
+  async createVendor(
+    @CurrentUser('sub') adminId: string,
+    @Body() dto: AdminCreateVendorDto,
+  ) {
+    return await this.vendorsService.createVendorByAdmin(adminId, dto);
+  }
 
   @Get()
   @ApiOperation({ summary: 'List all vendor applications with pagination, status, and search' })

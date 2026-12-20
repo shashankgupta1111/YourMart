@@ -13,6 +13,7 @@ import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { CookieOptions, Request, Response } from 'express';
 import { UserRole } from '@yourmart/shared-types';
 import { Public } from '../auth/decorators/public.decorator';
+import { RateLimit } from '../../core/guards/rate-limit.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import {
@@ -36,6 +37,7 @@ export class AdminAuthController {
   constructor(private readonly adminAuthService: AdminAuthService) {}
 
   @Public()
+  @RateLimit({ limit: 10, ttlSeconds: 60, keyPrefix: 'admin-login' })
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Authenticate admin with email & password and issue httpOnly cookies' })
@@ -51,6 +53,7 @@ export class AdminAuthController {
   }
 
   @Public()
+  @RateLimit({ limit: 10, ttlSeconds: 60, keyPrefix: 'admin-google-login' })
   @Post('google')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Authenticate admin with Google ID token (feature-flagged) and issue httpOnly cookies' })

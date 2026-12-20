@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { AdminService } from './admin.service';
+import { AppVersionService } from './app-version.service';
 import { FeatureFlagsService } from '../auth/feature-flags.service';
 import {
   AdminQueryOrdersDto,
@@ -17,6 +18,7 @@ import {
   AssignAdminRolesDto,
   CreateCouponDto,
   ToggleUserStatusDto,
+  UpdateAppVersionPolicyDto,
   UpdateFeatureFlagDto,
 } from './dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -34,6 +36,7 @@ export class AdminController {
   constructor(
     private readonly adminService: AdminService,
     private readonly featureFlagsService: FeatureFlagsService,
+    private readonly appVersionService: AppVersionService,
   ) {}
 
   @Get('dashboard')
@@ -155,5 +158,23 @@ export class AdminController {
     @Body() dto: UpdateFeatureFlagDto,
   ) {
     return await this.featureFlagsService.updateFlag(adminId, key, dto.enabled);
+  }
+
+  @Get('app-versions')
+  @ApiOperation({ summary: 'List mobile app force/soft update policies for Android and iOS' })
+  @ApiResponse({ status: 200, description: 'Mobile app version policies' })
+  async listAppVersionPolicies() {
+    return await this.appVersionService.listPolicies();
+  }
+
+  @Put('app-versions/:platform')
+  @ApiOperation({ summary: 'Update mobile app force/soft update policy for Android or iOS' })
+  @ApiResponse({ status: 200, description: 'Updated mobile app version policy' })
+  async updateAppVersionPolicy(
+    @Param('platform') platform: string,
+    @CurrentUser('sub') adminId: string,
+    @Body() dto: UpdateAppVersionPolicyDto,
+  ) {
+    return await this.appVersionService.updatePolicy(adminId, platform, dto);
   }
 }

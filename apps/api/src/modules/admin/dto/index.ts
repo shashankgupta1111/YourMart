@@ -5,3 +5,4 @@ export * from './toggle-user-status.dto';
 export * from './admin-login.dto';
 export * from './assign-admin-roles.dto';
 export * from './update-feature-flag.dto';
+export * from './update-app-version-policy.dto';

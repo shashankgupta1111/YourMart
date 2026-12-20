@@ -21,6 +21,7 @@ import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { RegisterDeviceDto } from './dto/register-device.dto';
 import { AuthResponseDto, UserSummaryDto } from './dto/auth-response.dto';
 import { Public } from './decorators/public.decorator';
+import { RateLimit } from '../../core/guards/rate-limit.guard';
 import { CurrentUser, AuthenticatedUser } from './decorators/current-user.decorator';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 
@@ -40,6 +41,7 @@ export class AuthController {
   }
 
   @Public()
+  @RateLimit({ limit: 10, ttlSeconds: 60, keyPrefix: 'auth-google' })
   @Post('google')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Authenticate mobile user with Google ID token (feature-flagged)' })
@@ -51,6 +53,7 @@ export class AuthController {
   }
 
   @Public()
+  @RateLimit({ limit: 5, ttlSeconds: 60, keyPrefix: 'auth-send-otp' })
   @Post('send-otp')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Request 6-digit OTP code for mobile phone' })
@@ -61,6 +64,7 @@ export class AuthController {
   }
 
   @Public()
+  @RateLimit({ limit: 10, ttlSeconds: 60, keyPrefix: 'auth-verify-otp' })
   @Post('verify-otp')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Verify OTP code and authenticate user' })

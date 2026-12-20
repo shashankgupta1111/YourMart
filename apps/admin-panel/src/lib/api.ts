@@ -206,6 +206,33 @@ export interface FeatureFlagRecord {
   updatedAt: string;
 }
 
+export type MobilePlatform = 'android' | 'ios';
+
+export interface MobileAppVersionPolicyRecord {
+  id: string;
+  platform: MobilePlatform;
+  latestVersion: string;
+  minSupportedVersion: string;
+  softUpdateEnabled: boolean;
+  forceUpdateEnabled: boolean;
+  storeUrl: string | null;
+  updateTitle: string | null;
+  updateMessage: string | null;
+  updatedById: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpdateAppVersionPolicyPayload {
+  latestVersion: string;
+  minSupportedVersion: string;
+  softUpdateEnabled: boolean;
+  forceUpdateEnabled: boolean;
+  storeUrl?: string | null;
+  updateTitle?: string | null;
+  updateMessage?: string | null;
+}
+
 export async function getPublicAuthConfig(): Promise<PublicAuthConfig> {
   return fetchWithAuth<PublicAuthConfig>('/auth/config', { method: 'GET' }, false);
 }
@@ -235,6 +262,23 @@ export async function updateFeatureFlag(
     method: 'PUT',
     body: JSON.stringify({ enabled }),
   });
+}
+
+export async function listAppVersionPolicies(): Promise<MobileAppVersionPolicyRecord[]> {
+  return fetchWithAuth<MobileAppVersionPolicyRecord[]>('/admin/app-versions');
+}
+
+export async function updateAppVersionPolicy(
+  platform: MobilePlatform,
+  payload: UpdateAppVersionPolicyPayload,
+): Promise<MobileAppVersionPolicyRecord> {
+  return fetchWithAuth<MobileAppVersionPolicyRecord>(
+    `/admin/app-versions/${encodeURIComponent(platform)}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    },
+  );
 }
 
 export async function adminGetMe(): Promise<{ user: AdminUserProfile }> {

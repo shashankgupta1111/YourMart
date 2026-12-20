@@ -286,30 +286,29 @@ describe('AccountSelector, Deep Linking & OTP Auth Service Flows', () => {
       tree,
       (el) => el.props?.testID === 'signed-in-badge-CUSTOMER',
     );
-    const vendorBadge = findElements(
-      tree,
-      (el) => el.props?.testID === 'signed-in-badge-VENDOR',
-    );
-    expect(customerBadge.length).toBe(1);
-    expect(vendorBadge.length).toBe(0);
-
-    // Tapping unauthenticated VENDOR card navigates to Auth -> PhoneEntry with VENDOR accountType
     const vendorCard = findElements(
       tree,
       (el) => el.props?.testID === 'workspace-card-VENDOR',
+    );
+    const deliveryCard = findElements(
+      tree,
+      (el) => el.props?.testID === 'workspace-card-DELIVERY_PARTNER',
     )[0];
-    expect(vendorCard).toBeDefined();
+    expect(customerBadge.length).toBe(1);
+    expect(vendorCard.length).toBe(1);
+    expect(deliveryCard).toBeDefined();
 
-    const vendorTouchable = findElements(
-      vendorCard as unknown as ReactNode,
+    // Tapping unauthenticated DELIVERY_PARTNER card navigates to Auth -> PhoneEntry
+    const deliveryTouchable = findElements(
+      deliveryCard as unknown as ReactNode,
       (el) => typeof el.props?.onPress === 'function',
     )[0];
-    expect(vendorTouchable).toBeDefined();
-    await vendorTouchable?.props.onPress?.();
+    expect(deliveryTouchable).toBeDefined();
+    await deliveryTouchable?.props.onPress?.();
 
     expect(navigateMock).toHaveBeenCalledWith('Auth', {
       screen: 'PhoneEntry',
-      params: { accountType: UserRole.VENDOR },
+      params: { accountType: UserRole.DELIVERY_PARTNER },
     });
   });
 

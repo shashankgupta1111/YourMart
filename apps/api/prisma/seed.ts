@@ -11,6 +11,91 @@ import * as bcrypt from 'bcrypt';
 
 const prisma = new PrismaClient();
 
+interface SeedProductSpec {
+  name: string;
+  categoryId: string;
+  brand: string;
+  description: string;
+  baseImage: string;
+  price: number;
+  mrp: number;
+  stock: number;
+}
+
+async function upsertShopProduct(shopId: string, spec: SeedProductSpec) {
+  let product = await prisma.product.findFirst({
+    where: { name: spec.name },
+  });
+
+  if (!product) {
+    product = await prisma.product.create({
+      data: {
+        categoryId: spec.categoryId,
+        name: spec.name,
+        brand: spec.brand,
+        description: spec.description,
+        baseImage: spec.baseImage,
+      },
+    });
+  } else {
+    product = await prisma.product.update({
+      where: { id: product.id },
+      data: {
+        categoryId: spec.categoryId,
+        brand: spec.brand,
+        description: spec.description,
+        baseImage: spec.baseImage,
+      },
+    });
+  }
+
+  const shopProduct = await prisma.shopProduct.upsert({
+    where: {
+      shopId_productId: {
+        shopId,
+        productId: product.id,
+      },
+    },
+    update: {
+      price: spec.price,
+      mrp: spec.mrp,
+      isActive: true,
+    },
+    create: {
+      shopId,
+      productId: product.id,
+      price: spec.price,
+      mrp: spec.mrp,
+      isActive: true,
+    },
+  });
+
+  await prisma.inventory.upsert({
+    where: { shopProductId: shopProduct.id },
+    update: {
+      quantity: spec.stock,
+    },
+    create: {
+      shopProductId: shopProduct.id,
+      quantity: spec.stock,
+      reservedQuantity: 0,
+    },
+  });
+}
+
+async function syncShopPostgisLocation(shopId: string, lat: number, lng: number) {
+  try {
+    await prisma.$executeRawUnsafe(
+      `UPDATE shops SET location = ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography WHERE id = $3::uuid`,
+      lng,
+      lat,
+      shopId,
+    );
+  } catch {
+    // PostGIS extension might not be enabled in minimal local setups; lat/lng fallback still works.
+  }
+}
+
 async function main() {
   console.log('🌱 Starting YourMart production-grade database seed...');
 
@@ -68,7 +153,7 @@ async function main() {
 
   // 3. Seed Subscription Plans
   console.log('  -> Seeding Subscription Plans (Starter, Growth, Business)...');
-  const starterPlan = await prisma.subscriptionPlan.upsert({
+  await prisma.subscriptionPlan.upsert({
     where: { tier: SubscriptionTier.STARTER },
     update: {},
     create: {
@@ -110,7 +195,7 @@ async function main() {
     },
   });
 
-  const businessPlan = await prisma.subscriptionPlan.upsert({
+  await prisma.subscriptionPlan.upsert({
     where: { tier: SubscriptionTier.BUSINESS },
     update: {},
     create: {
@@ -133,7 +218,7 @@ async function main() {
 
   // 4. Seed Pilot Service Area
   console.log('  -> Seeding Service Area (Bangalore Cluster)...');
-  const serviceArea = await prisma.serviceArea.upsert({
+  await prisma.serviceArea.upsert({
     where: { id: '00000000-0000-0000-0000-000000000001' },
     update: {},
     create: {
@@ -144,14 +229,106 @@ async function main() {
     },
   });
 
-  // 5. Seed Vendor Categories
-  console.log('  -> Seeding Vendor Category...');
+  // 5. Seed Vendor Categories with downloaded icons
+  console.log('  -> Seeding Vendor Categories with icons...');
   const groceryCategory = await prisma.vendorCategory.upsert({
     where: { slug: 'groceries' },
-    update: {},
+    update: {
+      name: 'Groceries',
+      iconUrl: '/assets/categories/groceries.png',
+      sortOrder: 1,
+      isActive: true,
+    },
     create: {
-      name: 'Groceries & Fresh Produce',
+      name: 'Groceries',
       slug: 'groceries',
+      iconUrl: '/assets/categories/groceries.png',
+      sortOrder: 1,
+      isActive: true,
+    },
+  });
+
+  const fruitsVeggiesCategory = await prisma.vendorCategory.upsert({
+    where: { slug: 'fruits-veggies' },
+    update: {
+      name: 'Fruits & Veg',
+      iconUrl: '/assets/categories/fruits-veggies.png',
+      sortOrder: 2,
+      isActive: true,
+    },
+    create: {
+      name: 'Fruits & Veg',
+      slug: 'fruits-veggies',
+      iconUrl: '/assets/categories/fruits-veggies.png',
+      sortOrder: 2,
+      isActive: true,
+    },
+  });
+
+  const dairyVendorCategory = await prisma.vendorCategory.upsert({
+    where: { slug: 'dairy-bakery' },
+    update: {
+      name: 'Dairy & Bread',
+      iconUrl: '/assets/categories/dairy-bakery.png',
+      sortOrder: 3,
+      isActive: true,
+    },
+    create: {
+      name: 'Dairy & Bread',
+      slug: 'dairy-bakery',
+      iconUrl: '/assets/categories/dairy-bakery.png',
+      sortOrder: 3,
+      isActive: true,
+    },
+  });
+
+  const snacksVendorCategory = await prisma.vendorCategory.upsert({
+    where: { slug: 'snacks-beverages' },
+    update: {
+      name: 'Snacks & Tea',
+      iconUrl: '/assets/categories/snacks-beverages.png',
+      sortOrder: 4,
+      isActive: true,
+    },
+    create: {
+      name: 'Snacks & Tea',
+      slug: 'snacks-beverages',
+      iconUrl: '/assets/categories/snacks-beverages.png',
+      sortOrder: 4,
+      isActive: true,
+    },
+  });
+
+  await prisma.vendorCategory.upsert({
+    where: { slug: 'pharmacy' },
+    update: {
+      name: 'Wellness',
+      iconUrl: '/assets/categories/pharmacy.png',
+      sortOrder: 5,
+      isActive: true,
+    },
+    create: {
+      name: 'Wellness',
+      slug: 'pharmacy',
+      iconUrl: '/assets/categories/pharmacy.png',
+      sortOrder: 5,
+      isActive: true,
+    },
+  });
+
+  await prisma.vendorCategory.upsert({
+    where: { slug: 'meat-seafood' },
+    update: {
+      name: 'Meat & Fish',
+      iconUrl: '/assets/categories/meat-seafood.png',
+      sortOrder: 6,
+      isActive: true,
+    },
+    create: {
+      name: 'Meat & Fish',
+      slug: 'meat-seafood',
+      iconUrl: '/assets/categories/meat-seafood.png',
+      sortOrder: 6,
       isActive: true,
     },
   });
@@ -161,28 +338,31 @@ async function main() {
   const fruitsCategory = await prisma.productCategory.upsert({
     where: { slug: 'fresh-fruits' },
     update: {},
-    create: {
-      name: 'Fresh Fruits',
-      slug: 'fresh-fruits',
-    },
+    create: { name: 'Fresh Fruits', slug: 'fresh-fruits' },
+  });
+
+  const veggiesCategory = await prisma.productCategory.upsert({
+    where: { slug: 'fresh-vegetables' },
+    update: {},
+    create: { name: 'Fresh Vegetables', slug: 'fresh-vegetables' },
   });
 
   const dairyCategory = await prisma.productCategory.upsert({
     where: { slug: 'dairy-bakery' },
     update: {},
-    create: {
-      name: 'Dairy & Milk',
-      slug: 'dairy-bakery',
-    },
+    create: { name: 'Dairy & Bakery', slug: 'dairy-bakery' },
   });
 
   const staplesCategory = await prisma.productCategory.upsert({
     where: { slug: 'daily-staples' },
     update: {},
-    create: {
-      name: 'Daily Staples & Grains',
-      slug: 'daily-staples',
-    },
+    create: { name: 'Daily Staples & Grains', slug: 'daily-staples' },
+  });
+
+  const snacksCategory = await prisma.productCategory.upsert({
+    where: { slug: 'snacks-drinks' },
+    update: {},
+    create: { name: 'Snacks & Beverages', slug: 'snacks-drinks' },
   });
 
   // 7. Seed Pilot Vendor User & Profile
@@ -217,7 +397,6 @@ async function main() {
     },
   });
 
-  // Active 60-day Growth Subscription for Pilot Vendor
   const activeSub = await prisma.subscription.findFirst({
     where: { vendorId: vendor.id, status: SubscriptionStatus.ACTIVE },
   });
@@ -229,140 +408,345 @@ async function main() {
         planId: growthPlan.id,
         status: SubscriptionStatus.ACTIVE,
         startAt: new Date(),
-        endAt: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000), // 60 days pilot
+        endAt: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000),
       },
     });
   }
 
-  // 8. Seed Pilot Shop
-  console.log('  -> Seeding Pilot Shop (Fresh Greens Superstore)...');
+  // 8. Seed Pilot Shops with logos & cover banners
+  console.log('  -> Seeding Pilot Shops with logos & banners...');
   const shop = await prisma.shop.upsert({
     where: { slug: 'fresh-greens-superstore' },
-    update: {},
+    update: {
+      categoryId: fruitsVeggiesCategory.id,
+      logoUrl: '/assets/shops/fresh-greens-logo.png',
+      coverImageUrl: '/assets/shops/fresh-greens-cover.jpg',
+      isOpen: true,
+      isVerified: true,
+    },
     create: {
       vendorId: vendor.id,
-      categoryId: groceryCategory.id,
+      categoryId: fruitsVeggiesCategory.id,
       name: 'Fresh Greens Superstore',
       slug: 'fresh-greens-superstore',
-      description: 'Finest organic fruits, farm-fresh vegetables and daily dairy essentials.',
+      description: 'Farm-fresh organic fruits, crisp greens, and daily pantry essentials delivered in 15 mins.',
+      logoUrl: '/assets/shops/fresh-greens-logo.png',
+      coverImageUrl: '/assets/shops/fresh-greens-cover.jpg',
       street: '12th Main Road, HAL 2nd Stage, Indiranagar',
       city: 'Bangalore',
       state: 'Karnataka',
       postalCode: '560038',
       latitude: 12.9716,
       longitude: 77.5946,
-      deliveryRadiusKm: 8.0,
-      minOrderAmount: 150.0,
+      deliveryRadiusKm: 10.0,
+      minOrderAmount: 149.0,
       isOpen: true,
       isVerified: true,
     },
   });
+  await syncShopPostgisLocation(shop.id, 12.9716, 77.5946);
 
-  // Shop Operating Hours (Mon-Sun 08:00 - 22:00)
-  for (let day = 0; day <= 6; day++) {
-    await prisma.shopHour.upsert({
-      where: { shopId_dayOfWeek: { shopId: shop.id, dayOfWeek: day } },
+  const dairyShop = await prisma.shop.upsert({
+    where: { slug: 'indiranagar-dairy-bakehouse' },
+    update: {
+      categoryId: dairyVendorCategory.id,
+      logoUrl: '/assets/shops/dairy-craft-logo.png',
+      coverImageUrl: '/assets/shops/dairy-craft-cover.jpg',
+      isOpen: true,
+      isVerified: true,
+    },
+    create: {
+      vendorId: vendor.id,
+      categoryId: dairyVendorCategory.id,
+      name: 'Indiranagar Dairy & Bakehouse',
+      slug: 'indiranagar-dairy-bakehouse',
+      description: 'Morning-fresh A2 milk, artisan sourdough loaves, farm eggs, and cultured butter.',
+      logoUrl: '/assets/shops/dairy-craft-logo.png',
+      coverImageUrl: '/assets/shops/dairy-craft-cover.jpg',
+      street: '100 Feet Road, Indiranagar',
+      city: 'Bangalore',
+      state: 'Karnataka',
+      postalCode: '560038',
+      latitude: 12.9742,
+      longitude: 77.6382,
+      deliveryRadiusKm: 10.0,
+      minOrderAmount: 99.0,
+      isOpen: true,
+      isVerified: true,
+    },
+  });
+  await syncShopPostgisLocation(dairyShop.id, 12.9742, 77.6382);
+
+  const snacksShop = await prisma.shop.upsert({
+    where: { slug: 'quickbite-snacks-juices' },
+    update: {
+      categoryId: snacksVendorCategory.id,
+      logoUrl: '/assets/shops/snack-hub-logo.png',
+      coverImageUrl: '/assets/shops/snack-hub-cover.jpg',
+      isOpen: true,
+      isVerified: true,
+    },
+    create: {
+      vendorId: vendor.id,
+      categoryId: snacksVendorCategory.id,
+      name: 'QuickBite Snacks & Juices',
+      slug: 'quickbite-snacks-juices',
+      description: 'Cold-pressed juices, kettle chips, roasted filter coffee & late-night munchies.',
+      logoUrl: '/assets/shops/snack-hub-logo.png',
+      coverImageUrl: '/assets/shops/snack-hub-cover.jpg',
+      street: 'CMH Road, Indiranagar',
+      city: 'Bangalore',
+      state: 'Karnataka',
+      postalCode: '560038',
+      latitude: 12.9785,
+      longitude: 77.6408,
+      deliveryRadiusKm: 10.0,
+      minOrderAmount: 99.0,
+      isOpen: true,
+      isVerified: true,
+    },
+  });
+  await syncShopPostgisLocation(snacksShop.id, 12.9785, 77.6408);
+
+  for (const s of [shop, dairyShop, snacksShop]) {
+    for (let day = 0; day <= 6; day++) {
+      await prisma.shopHour.upsert({
+        where: { shopId_dayOfWeek: { shopId: s.id, dayOfWeek: day } },
+        update: {},
+        create: {
+          shopId: s.id,
+          dayOfWeek: day,
+          openTime: '07:00',
+          closeTime: '23:00',
+          isClosed: false,
+        },
+      });
+    }
+
+    await prisma.shopDeliverySetting.upsert({
+      where: { shopId: s.id },
       update: {},
       create: {
-        shopId: shop.id,
-        dayOfWeek: day,
-        openTime: '08:00',
-        closeTime: '22:00',
-        isClosed: false,
+        shopId: s.id,
+        mode: DeliveryMode.YOURMART_MANAGED,
+        baseDeliveryFee: 25.0,
+        perKmRate: 8.0,
+        freeDeliveryThreshold: 399.0,
       },
     });
   }
 
-  // Shop Delivery Configuration
-  await prisma.shopDeliverySetting.upsert({
-    where: { shopId: shop.id },
-    update: {},
-    create: {
-      shopId: shop.id,
-      mode: DeliveryMode.YOURMART_MANAGED,
-      baseDeliveryFee: 30.0,
-      perKmRate: 10.0,
-      freeDeliveryThreshold: 500.0,
-    },
-  });
-
-  // 9. Seed Master Products & Shop Inventory
-  console.log('  -> Seeding Products & Shelf Inventory...');
-  const productsToSeed = [
+  // 9. Seed Master Products & Shop Inventory with downloaded product icons
+  console.log('  -> Seeding Products & Shelf Inventory with icons...');
+  const freshGreensProducts: SeedProductSpec[] = [
     {
       name: 'Organic Alphonso Mango (1 kg)',
-      category: fruitsCategory,
+      categoryId: fruitsCategory.id,
       brand: 'Ratnagiri Fresh',
       description: 'Handpicked naturally ripened Alphonso mangoes with rich aroma and sweetness.',
+      baseImage: '/assets/products/mango.png',
       price: 320.0,
       mrp: 380.0,
-      stock: 15,
+      stock: 18,
     },
     {
       name: 'Fresh Tender Coconut (1 Piece)',
-      category: fruitsCategory,
+      categoryId: fruitsCategory.id,
       brand: 'Mysore Farms',
       description: 'Sweet and hydrating fresh green tender coconut packed with natural electrolytes.',
+      baseImage: '/assets/products/coconut.png',
       price: 65.0,
       mrp: 75.0,
       stock: 30,
     },
     {
+      name: 'Shimla Royal Apples (1 kg)',
+      categoryId: fruitsCategory.id,
+      brand: 'Himalayan Orchards',
+      description: 'Crisp, juicy hand-sorted Shimla apples bursting with natural crunch.',
+      baseImage: '/assets/products/apple.png',
+      price: 185.0,
+      mrp: 220.0,
+      stock: 24,
+    },
+    {
+      name: 'Hass Avocado (1 Piece)',
+      categoryId: fruitsCategory.id,
+      brand: 'Coorg Organics',
+      description: 'Creamy buttery Hass avocado ready to slice for toast or guacamole.',
+      baseImage: '/assets/products/avocado.png',
+      price: 145.0,
+      mrp: 175.0,
+      stock: 14,
+    },
+    {
+      name: 'Yelakki Bananas (500 g)',
+      categoryId: fruitsCategory.id,
+      brand: 'Farm Direct',
+      description: 'Naturally sweet small Yelakki bananas sourced fresh every morning.',
+      baseImage: '/assets/products/banana.png',
+      price: 48.0,
+      mrp: 58.0,
+      stock: 40,
+    },
+    {
+      name: 'Vine-Ripened Hybrid Tomatoes (1 kg)',
+      categoryId: veggiesCategory.id,
+      brand: 'Farm Direct',
+      description: 'Plump, firm red tomatoes ideal for curries, chutneys, and salads.',
+      baseImage: '/assets/products/tomato.png',
+      price: 42.0,
+      mrp: 55.0,
+      stock: 35,
+    },
+    {
+      name: 'Fresh Coriander & Mint Leaves',
+      categoryId: veggiesCategory.id,
+      brand: 'Farm Direct',
+      description: 'Crisp, fragrant coriander and mint bunch sourced directly from local organic farms.',
+      baseImage: '/assets/products/coriander.png',
+      price: 25.0,
+      mrp: 30.0,
+      stock: 20,
+    },
+    {
       name: 'Farm Fresh Cow Milk (500 ml)',
-      category: dairyCategory,
+      categoryId: dairyCategory.id,
       brand: 'Nandini',
       description: 'Pasteurized homogenized pure cow milk rich in protein and calcium.',
+      baseImage: '/assets/products/milk.png',
       price: 34.0,
       mrp: 34.0,
       stock: 25,
     },
     {
-      name: 'Fresh Coriander & Mint Leaves',
-      category: fruitsCategory,
-      brand: 'Farm Direct',
-      description: 'Crisp, fragrant coriander and mint bunch sourced directly from local organic farms.',
-      price: 25.0,
-      mrp: 30.0,
-      stock: 10,
-    },
-    {
       name: 'Organic Whole Wheat Sharbati Atta (5 kg)',
-      category: staplesCategory,
+      categoryId: staplesCategory.id,
       brand: 'Aashirvaad Select',
       description: '100% MP Sharbati wheat flour for soft, golden rotis.',
+      baseImage: '/assets/products/wheat-flour.png',
       price: 245.0,
       mrp: 275.0,
       stock: 20,
     },
+    {
+      name: 'Aged Sona Masoori Rice (5 kg)',
+      categoryId: staplesCategory.id,
+      brand: 'Royal Harvest',
+      description: 'Lightweight aromatic daily rice with fluffy non-sticky grains.',
+      baseImage: '/assets/products/rice.png',
+      price: 360.0,
+      mrp: 410.0,
+      stock: 16,
+    },
   ];
 
-  for (const p of productsToSeed) {
-    const product = await prisma.product.create({
-      data: {
-        categoryId: p.category.id,
-        name: p.name,
-        brand: p.brand,
-        description: p.description,
-      },
-    });
+  for (const spec of freshGreensProducts) {
+    await upsertShopProduct(shop.id, spec);
+  }
 
-    const shopProduct = await prisma.shopProduct.create({
-      data: {
-        shopId: shop.id,
-        productId: product.id,
-        price: p.price,
-        mrp: p.mrp,
-        isActive: true,
-      },
-    });
+  const dairyShopProducts: SeedProductSpec[] = [
+    {
+      name: 'Farm Fresh Cow Milk (500 ml)',
+      categoryId: dairyCategory.id,
+      brand: 'Nandini',
+      description: 'Pasteurized homogenized pure cow milk rich in protein and calcium.',
+      baseImage: '/assets/products/milk.png',
+      price: 34.0,
+      mrp: 36.0,
+      stock: 40,
+    },
+    {
+      name: 'Artisan Multigrain Sourdough Loaf (400 g)',
+      categoryId: dairyCategory.id,
+      brand: 'Crust & Crumb',
+      description: 'Slow-fermented multigrain bakery bread baked fresh at dawn.',
+      baseImage: '/assets/products/bread.png',
+      price: 95.0,
+      mrp: 110.0,
+      stock: 18,
+    },
+    {
+      name: 'Free-Range Brown Eggs (Pack of 6)',
+      categoryId: dairyCategory.id,
+      brand: 'Happy Hens',
+      description: 'High-protein omega-3 rich brown farm eggs.',
+      baseImage: '/assets/products/eggs.png',
+      price: 84.0,
+      mrp: 96.0,
+      stock: 30,
+    },
+    {
+      name: 'Cultured Salted Table Butter (100 g)',
+      categoryId: dairyCategory.id,
+      brand: 'Amul Gold',
+      description: 'Rich, creamy pasteurized table butter for toast and baking.',
+      baseImage: '/assets/products/butter.png',
+      price: 58.0,
+      mrp: 62.0,
+      stock: 25,
+    },
+    {
+      name: 'Filter Coffee Roast Ground (250 g)',
+      categoryId: snacksCategory.id,
+      brand: 'Coorg Estate',
+      description: 'Authentic South Indian 80:20 Arabica-chicory dark roast.',
+      baseImage: '/assets/products/coffee.png',
+      price: 165.0,
+      mrp: 195.0,
+      stock: 22,
+    },
+  ];
 
-    await prisma.inventory.create({
-      data: {
-        shopProductId: shopProduct.id,
-        quantity: p.stock,
-        reservedQuantity: 0,
-      },
-    });
+  for (const spec of dairyShopProducts) {
+    await upsertShopProduct(dairyShop.id, spec);
+  }
+
+  const snacksShopProducts: SeedProductSpec[] = [
+    {
+      name: 'Sea Salt Kettle Potato Chips (150 g)',
+      categoryId: snacksCategory.id,
+      brand: 'CrunchCraft',
+      description: 'Thick-cut slow-cooked kettle chips dusted with flaky sea salt.',
+      baseImage: '/assets/products/chips.png',
+      price: 75.0,
+      mrp: 90.0,
+      stock: 35,
+    },
+    {
+      name: 'Cold-Pressed Valencia Orange Juice (500 ml)',
+      categoryId: snacksCategory.id,
+      brand: 'Raw Pressery',
+      description: '100% pure cold-pressed oranges with zero added sugar or preservatives.',
+      baseImage: '/assets/products/juice.png',
+      price: 130.0,
+      mrp: 150.0,
+      stock: 20,
+    },
+    {
+      name: 'Filter Coffee Roast Ground (250 g)',
+      categoryId: snacksCategory.id,
+      brand: 'Coorg Estate',
+      description: 'Authentic South Indian 80:20 Arabica-chicory dark roast.',
+      baseImage: '/assets/products/coffee.png',
+      price: 165.0,
+      mrp: 195.0,
+      stock: 18,
+    },
+    {
+      name: 'Hass Avocado (1 Piece)',
+      categoryId: fruitsCategory.id,
+      brand: 'Coorg Organics',
+      description: 'Creamy buttery Hass avocado ready to slice for toast or guacamole.',
+      baseImage: '/assets/products/avocado.png',
+      price: 145.0,
+      mrp: 175.0,
+      stock: 15,
+    },
+  ];
+
+  for (const spec of snacksShopProducts) {
+    await upsertShopProduct(snacksShop.id, spec);
   }
 
   // 10. Seed Customer User & Delivery Address
@@ -384,19 +768,24 @@ async function main() {
     },
   });
 
-  await prisma.address.create({
-    data: {
-      userId: customerUser.id,
-      label: 'Home',
-      street: 'Flat 302, Green Glen Layout, Indiranagar',
-      city: 'Bangalore',
-      state: 'Karnataka',
-      postalCode: '560038',
-      latitude: 12.978,
-      longitude: 77.601, // ~1.1 km from shop
-      isDefault: true,
-    },
+  const existingPriyaAddr = await prisma.address.findFirst({
+    where: { userId: customerUser.id },
   });
+  if (!existingPriyaAddr) {
+    await prisma.address.create({
+      data: {
+        userId: customerUser.id,
+        label: 'Home',
+        street: 'Flat 302, Green Glen Layout, Indiranagar',
+        city: 'Bangalore',
+        state: 'Karnataka',
+        postalCode: '560038',
+        latitude: 12.978,
+        longitude: 77.601,
+        isDefault: true,
+      },
+    });
+  }
 
   // 11. Seed Delivery Partner
   console.log('  -> Seeding Verified Fleet Driver...');
@@ -461,7 +850,7 @@ async function main() {
     },
   });
 
-  // 13. Seed Platform Feature Flags
+  // 13. Seed Platform Feature Flags & Mobile App Version Policies
   console.log('  -> Seeding Platform Feature Flags...');
   await prisma.featureFlag.upsert({
     where: { key: 'google_login_enabled' },
@@ -472,6 +861,39 @@ async function main() {
       description:
         'Allow users (Admin, Customer, Vendor, Delivery Partner) to sign in with Google OAuth.',
       enabled: false,
+    },
+  });
+
+  console.log('  -> Seeding Mobile App Version Policies (Android & iOS)...');
+  await prisma.mobileAppVersionPolicy.upsert({
+    where: { platform: 'android' },
+    update: {},
+    create: {
+      platform: 'android',
+      latestVersion: '1.0.0',
+      minSupportedVersion: '1.0.0',
+      softUpdateEnabled: false,
+      forceUpdateEnabled: false,
+      storeUrl: 'https://play.google.com/store/apps/details?id=com.yourmart',
+      updateTitle: 'Update YourMart App',
+      updateMessage:
+        'A newer version of YourMart is available with faster checkout, improved tracking, and bug fixes.',
+    },
+  });
+
+  await prisma.mobileAppVersionPolicy.upsert({
+    where: { platform: 'ios' },
+    update: {},
+    create: {
+      platform: 'ios',
+      latestVersion: '1.0.0',
+      minSupportedVersion: '1.0.0',
+      softUpdateEnabled: false,
+      forceUpdateEnabled: false,
+      storeUrl: 'https://apps.apple.com/app/yourmart/id0000000000',
+      updateTitle: 'Update YourMart App',
+      updateMessage:
+        'A newer version of YourMart is available with faster checkout, improved tracking, and bug fixes.',
     },
   });
 
@@ -568,25 +990,34 @@ async function main() {
 
   const testShop = await prisma.shop.upsert({
     where: { slug: 'yourmart-test-mart' },
-    update: {},
+    update: {
+      categoryId: groceryCategory.id,
+      logoUrl: '/assets/shops/test-mart-logo.png',
+      coverImageUrl: '/assets/shops/test-mart-cover.jpg',
+      isOpen: true,
+      isVerified: true,
+    },
     create: {
       vendorId: testVendor.id,
       categoryId: groceryCategory.id,
       name: 'YourMart Test Mart',
       slug: 'yourmart-test-mart',
-      description: 'QA test neighborhood store for fast checkout and order testing.',
+      description: 'Neighborhood quick-mart with fresh produce, dairy, bread, snacks & daily staples.',
+      logoUrl: '/assets/shops/test-mart-logo.png',
+      coverImageUrl: '/assets/shops/test-mart-cover.jpg',
       street: '80 Feet Road, Koramangala 4th Block',
       city: 'Bangalore',
       state: 'Karnataka',
       postalCode: '560034',
       latitude: 12.9352,
       longitude: 77.6245,
-      deliveryRadiusKm: 10.0,
+      deliveryRadiusKm: 12.0,
       minOrderAmount: 50.0,
       isOpen: true,
       isVerified: true,
     },
   });
+  await syncShopPostgisLocation(testShop.id, 12.9352, 77.6245);
 
   for (let day = 0; day <= 6; day++) {
     await prisma.shopHour.upsert({
@@ -613,6 +1044,16 @@ async function main() {
       freeDeliveryThreshold: 299.0,
     },
   });
+
+  // Give YourMart Test Mart a rich product catalogue too!
+  const testMartProducts: SeedProductSpec[] = [
+    ...freshGreensProducts.slice(0, 6),
+    ...dairyShopProducts.slice(1, 4),
+    ...snacksShopProducts.slice(0, 2),
+  ];
+  for (const spec of testMartProducts) {
+    await upsertShopProduct(testShop.id, spec);
+  }
 
   const testDriverUser = await prisma.user.upsert({
     where: {

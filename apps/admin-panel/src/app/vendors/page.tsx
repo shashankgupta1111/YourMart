@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle, XCircle, FileText, RefreshCw } from 'lucide-react';
+import { CheckCircle, XCircle, FileText, RefreshCw, Plus, X } from 'lucide-react';
 import { fetchWithAuth } from '../../lib/api';
 import { ErrorBanner } from '../../components/page-feedback';
 
@@ -49,6 +49,17 @@ export default function VendorsAdminPage() {
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [actionInProgress, setActionInProgress] = useState<string | null>(null);
   const [loadedDocs, setLoadedDocs] = useState<Record<string, VendorDocument[]>>({});
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [formState, setFormState] = useState({
+    businessName: '',
+    ownerName: '',
+    phone: '',
+    email: '',
+    gstin: '',
+    pan: '',
+  });
 
   const loadVendors = useCallback(async () => {
     setLoading(true);
@@ -120,6 +131,39 @@ export default function VendorsAdminPage() {
     }
   }
 
+  async function handleCreateVendor(e: React.FormEvent) {
+    e.preventDefault();
+    setCreateError(null);
+    setCreating(true);
+    try {
+      await fetchWithAuth('/admin/vendors', {
+        method: 'POST',
+        body: JSON.stringify({
+          businessName: formState.businessName.trim(),
+          ownerName: formState.ownerName.trim(),
+          phone: formState.phone.trim(),
+          ...(formState.email.trim() ? { email: formState.email.trim() } : {}),
+          ...(formState.gstin.trim() ? { gstin: formState.gstin.trim() } : {}),
+          ...(formState.pan.trim() ? { pan: formState.pan.trim() } : {}),
+        }),
+      });
+      setShowAddModal(false);
+      setFormState({
+        businessName: '',
+        ownerName: '',
+        phone: '',
+        email: '',
+        gstin: '',
+        pan: '',
+      });
+      await loadVendors();
+    } catch (err) {
+      setCreateError((err as Error).message || 'Failed to add vendor partner.');
+    } finally {
+      setCreating(false);
+    }
+  }
+
   return (
     <div className="p-8 max-w-7xl mx-auto w-full space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -149,6 +193,16 @@ export default function VendorsAdminPage() {
             className="flex items-center gap-2 px-3 py-2 text-sm font-medium bg-white border border-slate-300 rounded-lg hover:bg-slate-50 text-slate-700 shadow-xs disabled:opacity-50"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setCreateError(null);
+              setShowAddModal(true);
+            }}
+            className="flex items-center gap-2 px-4 py-2 text-sm font-semibold bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 shadow-xs transition-colors"
+          >
+            <Plus className="w-4 h-4" /> Add Vendor
           </button>
         </div>
       </div>
@@ -271,6 +325,147 @@ export default function VendorsAdminPage() {
           </tbody>
         </table>
       </div>
+      {showAddModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="w-full max-w-lg rounded-2xl bg-white shadow-xl border border-slate-200 overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Add Vendor Partner</h2>
+                <p className="text-xs text-slate-500">
+                  Manually onboard and immediately approve a vendor partner account.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddModal(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handleCreateVendor(e)} className="p-6 space-y-4">
+              {createError && (
+                <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">
+                  {createError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Business Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={formState.businessName}
+                  onChange={(e) =>
+                    setFormState((s) => ({ ...s, businessName: e.target.value }))
+                  }
+                  placeholder="e.g. Sharma Fresh Mart LLP"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Owner Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={formState.ownerName}
+                    onChange={(e) =>
+                      setFormState((s) => ({ ...s, ownerName: e.target.value }))
+                    }
+                    placeholder="e.g. Rajesh Sharma"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Mobile Number *
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    value={formState.phone}
+                    onChange={(e) =>
+                      setFormState((s) => ({ ...s, phone: e.target.value }))
+                    }
+                    placeholder="9876543210"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Email (Optional)
+                </label>
+                <input
+                  type="email"
+                  value={formState.email}
+                  onChange={(e) =>
+                    setFormState((s) => ({ ...s, email: e.target.value }))
+                  }
+                  placeholder="owner@business.com"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    GSTIN (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={formState.gstin}
+                    onChange={(e) =>
+                      setFormState((s) => ({ ...s, gstin: e.target.value }))
+                    }
+                    placeholder="29ABCDE1234F1Z5"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    PAN (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={formState.pan}
+                    onChange={(e) =>
+                      setFormState((s) => ({ ...s, pan: e.target.value }))
+                    }
+                    placeholder="ABCDE1234F"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddModal(false)}
+                  className="px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={creating}
+                  className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 disabled:opacity-60"
+                >
+                  {creating ? 'Creating...' : 'Create & Approve Vendor'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,4 +1,6 @@
-export { Icon, type IconName, type IconProps } from './Icon';
+export { Icon, ILLUSTRATIONS, type IconName, type IconProps } from './Icon';
+export { RemoteImage, type RemoteImageProps } from './RemoteImage';
+export { AppUpdateGate, type AppUpdateGateProps } from './AppUpdateGate';
 export {
   ShimmerBox,
   CategorySkeleton,

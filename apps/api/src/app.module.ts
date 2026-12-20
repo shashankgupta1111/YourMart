@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { RateLimitGuard } from './core/guards/rate-limit.guard';
 import { DatabaseModule } from './core/database/database.module';
 import { RedisModule } from './core/redis/redis.module';
 import { QueuesModule } from './core/queues/queues.module';
@@ -44,6 +46,12 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
     DeliveryModule,
     AdminModule,
     StorageModule,
+  ],
+  providers: [
+    {
+      provide: APP_GUARD,
+      useClass: RateLimitGuard,
+    },
   ],
 })
 export class AppModule {}

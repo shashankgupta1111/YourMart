@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import helmet from 'helmet';
@@ -76,12 +77,28 @@ export function parseCorsOrigins(
 async function bootstrap() {
   const allowedOrigins = parseCorsOrigins();
 
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    rawBody: true,
     logger: new AppLogger(),
   });
 
-  // Security headers
-  app.use(helmet());
+  // Security headers (allow cross-origin image/icon loads for mobile & admin clients)
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }),
+  );
+
+  // Serve downloaded icons & test media assets from /assets
+  const publicAssetsCandidates = [
+    path.resolve(process.cwd(), 'public/assets'),
+    path.resolve(__dirname, '../public/assets'),
+    path.resolve(__dirname, '../../public/assets'),
+  ];
+  const publicAssetsDir = publicAssetsCandidates.find((dir) => fs.existsSync(dir));
+  if (publicAssetsDir) {
+    app.useStaticAssets(publicAssetsDir, { prefix: '/assets/' });
+  }
 
   // Enable CORS with explicit allowlist (native mobile requests without Origin header are permitted)
   app.enableCors({
@@ -116,21 +133,25 @@ async function bootstrap() {
   // API prefix & versioning
   app.setGlobalPrefix('api/v1');
 
-  // Swagger OpenAPI Documentation
-  const config = new DocumentBuilder()
-    .setTitle('YourMart Hyperlocal Marketplace API')
-    .setDescription('Official REST API documentation for YourMart customer, vendor, delivery, and admin services.')
-    .setVersion('1.0')
-    .addBearerAuth()
-    .build();
+  // Swagger OpenAPI Documentation (disabled in production to avoid exposing internal routes)
+  if (process.env.NODE_ENV !== 'production') {
+    const config = new DocumentBuilder()
+      .setTitle('YourMart Hyperlocal Marketplace API')
+      .setDescription('Official REST API documentation for YourMart customer, vendor, delivery, and admin services.')
+      .setVersion('1.0')
+      .addBearerAuth()
+      .build();
 
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('api/docs', app, document);
+    const document = SwaggerModule.createDocument(app, config);
+    SwaggerModule.setup('api/docs', app, document);
+  }
 
   const port = process.env.PORT || 4000;
   await app.listen(port);
   console.log(`YourMart API running at http://localhost:${port}/api/v1`);
-  console.log(`Swagger Docs available at http://localhost:${port}/api/docs`);
+  if (process.env.NODE_ENV !== 'production') {
+    console.log(`Swagger Docs available at http://localhost:${port}/api/docs`);
+  }
 }
 bootstrap().catch((err: unknown) => {
   console.error('Failed to bootstrap YourMart API:', err);

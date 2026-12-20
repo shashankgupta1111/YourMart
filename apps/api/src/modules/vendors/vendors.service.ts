@@ -11,6 +11,7 @@ import { RegisterVendorDto } from './dto/register-vendor.dto';
 import { UpdateVendorDto } from './dto/update-vendor.dto';
 import { UploadDocumentDto } from './dto/upload-document.dto';
 import { CreateStaffDto } from './dto/create-staff.dto';
+import { AdminCreateVendorDto } from './dto/admin-create-vendor.dto';
 import { UserRole, VerificationStatus } from '@yourmart/shared-types';
 
 @Injectable()
@@ -332,6 +333,82 @@ export class VendorsService {
         phone: dto.phone,
         isActive: true,
       },
+    });
+  }
+
+  /**
+   * Admin: Manually onboard & approve a Vendor Partner account
+   */
+  async createVendorByAdmin(adminId: string, dto: AdminCreateVendorDto) {
+    const normalizedPhone = dto.phone.trim();
+    const cleanedEmail = dto.email?.trim().toLowerCase() || null;
+
+    return await this.prisma.$transaction(async (tx) => {
+      const user = await tx.user.upsert({
+        where: {
+          phone_role: {
+            phone: normalizedPhone,
+            role: UserRole.VENDOR,
+          },
+        },
+        update: {
+          name: dto.ownerName.trim(),
+          ...(cleanedEmail ? { email: cleanedEmail } : {}),
+          isActive: true,
+        },
+        create: {
+          phone: normalizedPhone,
+          name: dto.ownerName.trim(),
+          email: cleanedEmail,
+          role: UserRole.VENDOR,
+          isActive: true,
+        },
+      });
+
+      const existingVendor = await tx.vendor.findUnique({
+        where: { userId: user.id },
+      });
+      if (existingVendor) {
+        throw new ConflictException(
+          'A vendor profile already exists for this phone number.',
+        );
+      }
+
+      const vendor = await tx.vendor.create({
+        data: {
+          userId: user.id,
+          businessName: dto.businessName.trim(),
+          ownerName: dto.ownerName.trim(),
+          gstin: dto.gstin?.trim() || null,
+          pan: dto.pan?.trim() || null,
+          verificationStatus: VerificationStatus.APPROVED,
+        },
+        include: {
+          user: {
+            select: { id: true, name: true, phone: true, email: true },
+          },
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          actorId: adminId,
+          action: 'VENDOR_CREATED_BY_ADMIN',
+          entityType: 'VENDOR',
+          entityId: vendor.id,
+          metadata: {
+            businessName: vendor.businessName,
+            ownerName: vendor.ownerName,
+            phone: normalizedPhone,
+          },
+        },
+      });
+
+      this.logger.log(
+        `[ADMIN] Manually created & approved vendor ${vendor.businessName} (${normalizedPhone}) by admin ${adminId}`,
+      );
+
+      return vendor;
     });
   }
 

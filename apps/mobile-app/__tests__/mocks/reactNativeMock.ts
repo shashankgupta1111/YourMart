@@ -68,6 +68,18 @@ export const ScrollView = createMockComponent('ScrollView');
 export const KeyboardAvoidingView = createMockComponent('KeyboardAvoidingView');
 export const ActivityIndicator = createMockComponent('ActivityIndicator');
 export const StatusBar = createMockComponent('StatusBar');
+export const Image = createMockComponent('Image');
+export const Modal = createMockComponent('Modal');
+
+export const AppState = {
+  currentState: 'active',
+  addEventListener: jest.fn(() => ({ remove: jest.fn() })),
+};
+
+export const Linking = {
+  canOpenURL: jest.fn(async () => true),
+  openURL: jest.fn(async () => undefined),
+};
 
 export const AppRegistry = {
   registerComponent: jest.fn(),

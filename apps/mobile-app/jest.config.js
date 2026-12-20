@@ -20,6 +20,7 @@ module.exports = {
     ],
   },
   moduleNameMapper: {
+    '\\.(png|jpg|jpeg|webp)$': '<rootDir>/__tests__/mocks/assetMock.ts',
     '^react-native$': '<rootDir>/__tests__/mocks/reactNativeMock.ts',
     '^@react-native-async-storage/async-storage$':
       '<rootDir>/__tests__/mocks/asyncStorageMock.ts',

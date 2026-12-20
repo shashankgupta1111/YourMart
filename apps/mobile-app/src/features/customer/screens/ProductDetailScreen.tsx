@@ -10,8 +10,14 @@ import { RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatCurrency } from '@yourmart/shared-utils';
-import { EmptyState, ErrorState, Icon, LoadingState } from '../../../components';
-import { colors, radii, spacing, theme, typography } from '../../../theme';
+import {
+  EmptyState,
+  ErrorState,
+  Icon,
+  LoadingState,
+  RemoteImage,
+} from '../../../components';
+import { colors, radii, spacing, theme } from '../../../theme';
 import { useCustomerCartStore } from '../../../stores/customer/cartStore';
 import { useProductDetailQuery } from '../hooks/useCustomerQueries';
 import { extractCustomerErrorMessage } from '../api/customerApi';
@@ -71,6 +77,9 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
     variants.find((v) => v.id === selectedVariantId) ?? variants[0] ?? null;
   const displayPrice = activeVariant ? Number(activeVariant.price) : Number(item.price);
   const mrp = item.mrp ? Number(item.mrp) : null;
+  const savings = mrp && mrp > displayPrice ? mrp - displayPrice : 0;
+  const discountPct =
+    mrp && mrp > displayPrice ? Math.round(((mrp - displayPrice) / mrp) * 100) : 0;
   const availableStock = Math.max(item.inventory?.quantity ?? 0, 0);
   const outOfStock = availableStock <= 0;
 
@@ -102,40 +111,88 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
 
   return (
     <View style={styles.screen}>
-      <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Visual Product Showcase */}
         <View style={styles.heroCard}>
-          <View style={styles.heroIcon}>
-            <Icon name="package" size={40} color={colors.brand[600]} />
-          </View>
-
-          {item.shop ? (
-            <Text style={styles.shopTag}>
-              Sold by {item.shop.name} {item.shop.isOpen ? '· Open' : '· Closed'}
-            </Text>
-          ) : null}
-
-          <Text style={styles.title} testID="product-detail-title">
-            {item.product.name}
-          </Text>
-
-          {item.product.brand ? (
-            <Text style={styles.brand}>{item.product.brand}</Text>
-          ) : null}
-
-          <View style={styles.priceRow}>
-            <Text style={styles.price} testID="product-detail-price">
-              {formatCurrency(displayPrice)}
-            </Text>
-            {mrp && mrp > displayPrice ? (
-              <Text style={styles.mrp}>{formatCurrency(mrp)}</Text>
+          <View style={styles.imageStage}>
+            {discountPct > 0 ? (
+              <View style={styles.heroDiscountPill}>
+                <Text style={styles.heroDiscountText}>{discountPct}% OFF</Text>
+              </View>
             ) : null}
+            <RemoteImage
+              uri={item.product.baseImage}
+              style={styles.heroProductImage}
+              resizeMode="contain"
+              fallbackIcon="package"
+              fallbackIconSize={56}
+              fallbackIconColor={colors.brand[600]}
+              fallbackBackgroundColor="transparent"
+            />
           </View>
 
-          <Text style={[styles.stockBadge, outOfStock ? styles.stockOut : styles.stockIn]}>
-            {outOfStock
-              ? 'Currently out of stock'
-              : `${availableStock} units available`}
-          </Text>
+          <View style={styles.heroInfo}>
+            {item.shop ? (
+              <View style={styles.shopTagRow}>
+                <Icon name="store" size={13} color={colors.brand[700]} />
+                <Text style={styles.shopTag}>
+                  {item.shop.name} · {item.shop.isOpen ? 'Open Now' : 'Closed'}
+                </Text>
+              </View>
+            ) : null}
+
+            {item.product.brand ? (
+              <Text style={styles.brand}>{item.product.brand}</Text>
+            ) : null}
+
+            <Text style={styles.title} testID="product-detail-title">
+              {item.product.name}
+            </Text>
+
+            <View style={styles.priceRow}>
+              <Text style={styles.price} testID="product-detail-price">
+                {formatCurrency(displayPrice)}
+              </Text>
+              {mrp && mrp > displayPrice ? (
+                <Text style={styles.mrp}>{formatCurrency(mrp)}</Text>
+              ) : null}
+              {savings > 0 ? (
+                <View style={styles.savingsPill}>
+                  <Text style={styles.savingsText}>
+                    Save {formatCurrency(savings)}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+
+            <View style={styles.metaStrip}>
+              <View style={styles.metaChip}>
+                <Icon name="zap" size={13} color={colors.brand[600]} />
+                <Text style={styles.metaChipText}>15 min delivery</Text>
+              </View>
+              <View
+                style={[
+                  styles.metaChip,
+                  outOfStock ? styles.stockOutChip : styles.stockInChip,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.stockBadge,
+                    outOfStock ? styles.stockOut : styles.stockIn,
+                  ]}
+                >
+                  {outOfStock
+                    ? 'Currently out of stock'
+                    : `${availableStock} units available`}
+                </Text>
+              </View>
+            </View>
+          </View>
         </View>
 
         {item.product.description ? (
@@ -249,7 +306,7 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
           <Text style={styles.primaryCtaText}>
             {outOfStock
               ? 'Out of Stock'
-              : `Add · ${formatCurrency(displayPrice * quantity)}`}
+              : `Add to Basket · ${formatCurrency(displayPrice * quantity)}`}
           </Text>
         </TouchableOpacity>
       </View>
@@ -260,68 +317,139 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: theme.surface.background,
+    backgroundColor: '#f4f7f6',
   },
   container: {
     flex: 1,
   },
   content: {
     padding: spacing.md,
-    paddingBottom: 100,
+    paddingBottom: 120,
+    gap: spacing.md,
   },
   heroCard: {
     backgroundColor: '#ffffff',
-    borderRadius: radii.xl,
-    padding: spacing.lg,
+    borderRadius: 24,
+    overflow: 'hidden',
     borderWidth: 1,
     borderColor: colors.neutral[200],
-    marginBottom: spacing.md,
+    ...theme.shadow.card,
   },
-  heroIcon: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: colors.brand[50],
+  imageStage: {
+    height: 200,
+    backgroundColor: '#effaf4',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: spacing.md,
+    padding: spacing.lg,
+  },
+  heroDiscountPill: {
+    position: 'absolute',
+    top: 14,
+    left: 14,
+    backgroundColor: colors.brand[600],
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.full,
+  },
+  heroDiscountText: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  heroProductImage: {
+    width: 140,
+    height: 140,
+  },
+  heroInfo: {
+    padding: spacing.md,
+    gap: 6,
+  },
+  shopTagRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    alignSelf: 'flex-start',
+    backgroundColor: colors.brand[50],
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radii.full,
   },
   shopTag: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
     color: colors.brand[700],
-    marginBottom: 4,
-  },
-  title: {
-    fontSize: typography.fontSize.heading,
-    fontWeight: '800',
-    color: colors.neutral[900],
   },
   brand: {
-    fontSize: typography.fontSize.body,
+    fontSize: 12,
+    fontWeight: '700',
     color: colors.neutral[500],
-    marginTop: 4,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginTop: 2,
+  },
+  title: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: colors.neutral[900],
+    lineHeight: 26,
   },
   priceRow: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
     gap: spacing.sm,
-    marginTop: spacing.md,
+    marginTop: 4,
   },
   price: {
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: '800',
     color: colors.neutral[900],
   },
   mrp: {
-    fontSize: typography.fontSize.body,
+    fontSize: 15,
     color: colors.neutral[400],
     textDecorationLine: 'line-through',
   },
-  stockBadge: {
-    fontSize: typography.fontSize.caption,
+  savingsPill: {
+    backgroundColor: '#fef3c7',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radii.full,
+  },
+  savingsText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: colors.accent.amberDark,
+  },
+  metaStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 8,
+  },
+  metaChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: colors.neutral[100],
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.full,
+  },
+  metaChipText: {
+    fontSize: 12,
     fontWeight: '700',
-    marginTop: spacing.sm,
+    color: colors.neutral[700],
+  },
+  stockInChip: {
+    backgroundColor: colors.brand[50],
+  },
+  stockOutChip: {
+    backgroundColor: '#fef2f2',
+  },
+  stockBadge: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   stockIn: {
     color: colors.brand[700],
@@ -331,22 +459,21 @@ const styles = StyleSheet.create({
   },
   sectionCard: {
     backgroundColor: '#ffffff',
-    borderRadius: radii.lg,
+    borderRadius: 20,
     padding: spacing.md,
     borderWidth: 1,
     borderColor: colors.neutral[200],
-    marginBottom: spacing.md,
+    gap: 8,
   },
   sectionTitle: {
-    fontSize: typography.fontSize.subheading,
-    fontWeight: '700',
+    fontSize: 15,
+    fontWeight: '800',
     color: colors.neutral[900],
-    marginBottom: spacing.sm,
   },
   description: {
-    fontSize: typography.fontSize.body,
+    fontSize: 14,
     color: colors.neutral[600],
-    lineHeight: 22,
+    lineHeight: 21,
   },
   variantList: {
     flexDirection: 'row',
@@ -356,7 +483,7 @@ const styles = StyleSheet.create({
   variantChip: {
     borderWidth: 1,
     borderColor: colors.neutral[300],
-    borderRadius: radii.md,
+    borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
     backgroundColor: '#ffffff',
@@ -366,7 +493,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.brand[50],
   },
   variantName: {
-    fontSize: typography.fontSize.caption,
+    fontSize: 13,
     fontWeight: '700',
     color: colors.neutral[800],
   },
@@ -382,25 +509,25 @@ const styles = StyleSheet.create({
     backgroundColor: '#fffbeb',
     borderWidth: 1,
     borderColor: '#fde68a',
-    borderRadius: radii.lg,
+    borderRadius: 16,
     padding: spacing.md,
-    marginBottom: spacing.md,
+    gap: 6,
   },
   conflictTitle: {
-    fontSize: typography.fontSize.subheading,
-    fontWeight: '700',
+    fontSize: 15,
+    fontWeight: '800',
     color: colors.neutral[900],
-    marginBottom: 4,
   },
   conflictMessage: {
-    fontSize: typography.fontSize.caption,
+    fontSize: 12,
     color: colors.neutral[700],
-    marginBottom: spacing.sm,
+    lineHeight: 18,
   },
   conflictActions: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
     gap: spacing.sm,
+    marginTop: 6,
   },
   conflictSecondaryBtn: {
     paddingHorizontal: 14,
@@ -411,7 +538,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
   },
   conflictSecondaryText: {
-    fontSize: typography.fontSize.caption,
+    fontSize: 12,
     fontWeight: '700',
     color: colors.neutral[700],
   },
@@ -422,65 +549,76 @@ const styles = StyleSheet.create({
     backgroundColor: colors.brand[600],
   },
   conflictPrimaryText: {
-    fontSize: typography.fontSize.caption,
+    fontSize: 12,
     fontWeight: '700',
     color: '#ffffff',
   },
   errorBanner: {
     backgroundColor: '#fef2f2',
+    borderWidth: 1,
+    borderColor: '#fecaca',
     borderRadius: radii.md,
     padding: spacing.sm,
   },
   errorBannerText: {
+    fontSize: 12,
     color: colors.status.error,
-    fontSize: typography.fontSize.caption,
     fontWeight: '600',
   },
   footer: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    padding: spacing.md,
     backgroundColor: '#ffffff',
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.md,
     borderTopWidth: 1,
     borderTopColor: colors.neutral[200],
+    ...theme.shadow.elevated,
   },
   qtyControl: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.neutral[300],
-    borderRadius: radii.md,
+    backgroundColor: colors.neutral[100],
+    borderRadius: 14,
+    paddingHorizontal: 4,
   },
   qtyBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    width: 38,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   qtyBtnText: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: colors.neutral[900],
+    fontSize: 20,
+    fontWeight: '800',
+    color: colors.neutral[800],
   },
   qtyValue: {
-    minWidth: 24,
+    minWidth: 26,
     textAlign: 'center',
-    fontSize: typography.fontSize.body,
-    fontWeight: '700',
+    fontSize: 15,
+    fontWeight: '800',
     color: colors.neutral[900],
   },
   primaryCta: {
     flex: 1,
     backgroundColor: colors.brand[600],
-    borderRadius: radii.lg,
+    borderRadius: 14,
     paddingVertical: 14,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   primaryCtaDisabled: {
     backgroundColor: colors.neutral[300],
   },
   primaryCtaText: {
     color: '#ffffff',
-    fontSize: typography.fontSize.body,
+    fontSize: 15,
     fontWeight: '800',
   },
 });

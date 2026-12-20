@@ -15,6 +15,7 @@ import {
   ErrorState,
   Icon,
   ProductCardSkeleton,
+  RemoteImage,
 } from '../../../components';
 import { colors, radii, spacing, theme, typography } from '../../../theme';
 import { useCustomerCartStore } from '../../../stores/customer/cartStore';
@@ -61,6 +62,7 @@ export function ShopScreen({ route, navigation }: ShopScreenProps) {
   );
 
   const products = productsQuery.data?.items ?? [];
+  const shopSummary = products[0]?.shop;
 
   const handleAddItem = (product: ShopProductListing) => {
     setActionError(null);
@@ -123,11 +125,47 @@ export function ShopScreen({ route, navigation }: ShopScreenProps) {
         style={styles.container}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
+        {/* Store Summary Header */}
+        {shopSummary ? (
+          <View style={styles.storeBanner}>
+            <View style={styles.storeBannerIcon}>
+              <Icon name="store" size={22} color={colors.brand[700]} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.storeBannerName} numberOfLines={1}>
+                {shopSummary.name}
+              </Text>
+              <View style={styles.storeBannerMeta}>
+                <Icon name="zap" size={12} color={colors.brand[600]} />
+                <Text style={styles.storeBannerSub}>
+                  {products.length} fresh items available · Express delivery
+                </Text>
+              </View>
+            </View>
+            <View
+              style={[
+                styles.storeStatusPill,
+                shopSummary.isOpen ? styles.storeOpenPill : styles.storeClosedPill,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.storeStatusText,
+                  shopSummary.isOpen ? styles.storeOpenText : styles.storeClosedText,
+                ]}
+              >
+                {shopSummary.isOpen ? 'OPEN' : 'CLOSED'}
+              </Text>
+            </View>
+          </View>
+        ) : null}
+
         {/* Search & Stock Filter */}
         <View style={styles.filterRow}>
           <View style={styles.searchBar}>
-            <Icon name="search" size={16} color={colors.neutral[400]} />
+            <Icon name="search" size={16} color={colors.brand[600]} />
             <TextInput
               style={styles.searchInput}
               placeholder="Search in this store..."
@@ -222,12 +260,14 @@ export function ShopScreen({ route, navigation }: ShopScreenProps) {
             }
           />
         ) : (
-          <View testID="shop-products-list">
+          <View testID="shop-products-list" style={styles.productList}>
             {products.map((item) => {
               const availableStock = Math.max(item.inventory?.quantity ?? 0, 0);
               const outOfStock = availableStock <= 0;
               const price = Number(item.price);
               const mrp = item.mrp ? Number(item.mrp) : null;
+              const discountPct =
+                mrp && mrp > price ? Math.round(((mrp - price) / mrp) * 100) : 0;
               const cartEntry = cartItems.find((c) => c.shopProductId === item.id);
               const qtyInCart = cartEntry?.quantity ?? 0;
 
@@ -237,6 +277,35 @@ export function ShopScreen({ route, navigation }: ShopScreenProps) {
                   style={styles.productCard}
                   testID={`shop-product-${item.id}`}
                 >
+                  {/* Product Thumbnail */}
+                  <TouchableOpacity
+                    style={styles.thumbWrapper}
+                    onPress={() =>
+                      navigation.navigate('ProductDetail', {
+                        productId: item.id,
+                        shopId,
+                      })
+                    }
+                    activeOpacity={0.85}
+                  >
+                    <RemoteImage
+                      uri={item.product.baseImage}
+                      style={styles.productThumb}
+                      resizeMode="contain"
+                      fallbackIcon="package"
+                      fallbackIconSize={28}
+                      fallbackBackgroundColor={colors.brand[50]}
+                    />
+                    {discountPct > 0 ? (
+                      <View style={styles.discountBadge}>
+                        <Text style={styles.discountBadgeText}>
+                          {discountPct}% OFF
+                        </Text>
+                      </View>
+                    ) : null}
+                  </TouchableOpacity>
+
+                  {/* Product Details */}
                   <TouchableOpacity
                     style={styles.productBody}
                     onPress={() =>
@@ -248,10 +317,14 @@ export function ShopScreen({ route, navigation }: ShopScreenProps) {
                     activeOpacity={0.8}
                     testID={`shop-product-detail-link-${item.id}`}
                   >
-                    <Text style={styles.productName}>{item.product.name}</Text>
                     {item.product.brand ? (
-                      <Text style={styles.productBrand}>{item.product.brand}</Text>
+                      <Text style={styles.productBrand} numberOfLines={1}>
+                        {item.product.brand}
+                      </Text>
                     ) : null}
+                    <Text style={styles.productName} numberOfLines={2}>
+                      {item.product.name}
+                    </Text>
 
                     <View style={styles.priceRow}>
                       <Text style={styles.productPrice}>{formatCurrency(price)}</Text>
@@ -277,6 +350,7 @@ export function ShopScreen({ route, navigation }: ShopScreenProps) {
                     </View>
                   </TouchableOpacity>
 
+                  {/* Add / Quantity Stepper */}
                   <View style={styles.productAction}>
                     {outOfStock ? (
                       <View style={styles.disabledBtn}>
@@ -323,17 +397,25 @@ export function ShopScreen({ route, navigation }: ShopScreenProps) {
         <TouchableOpacity
           style={styles.floatingCartBar}
           onPress={() => navigation.navigate('Cart')}
-          activeOpacity={0.9}
+          activeOpacity={0.92}
           testID="shop-view-cart-button"
         >
-          <View>
-            <Text style={styles.floatingCartTitle}>
-              {cartItemCount} {cartItemCount === 1 ? 'item' : 'items'} ·{' '}
-              {formatCurrency(cartSubtotal)}
-            </Text>
-            <Text style={styles.floatingCartSubtitle}>Tap to review your basket</Text>
+          <View style={styles.floatingCartLeft}>
+            <View style={styles.floatingCountPill}>
+              <Text style={styles.floatingCountText}>{cartItemCount}</Text>
+            </View>
+            <View>
+              <Text style={styles.floatingCartTitle}>
+                {cartItemCount} {cartItemCount === 1 ? 'item' : 'items'} ·{' '}
+                {formatCurrency(cartSubtotal)}
+              </Text>
+              <Text style={styles.floatingCartSubtitle}>Tap to review your basket</Text>
+            </View>
           </View>
-          <Text style={styles.floatingCartCta}>View Basket →</Text>
+          <View style={styles.floatingCtaPill}>
+            <Text style={styles.floatingCartCta}>View Basket</Text>
+            <Icon name="arrow-right" size={14} color="#ffffff" />
+          </View>
         </TouchableOpacity>
       ) : null}
     </View>
@@ -343,7 +425,7 @@ export function ShopScreen({ route, navigation }: ShopScreenProps) {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: theme.surface.background,
+    backgroundColor: '#f4f7f6',
   },
   container: {
     flex: 1,
@@ -351,6 +433,63 @@ const styles = StyleSheet.create({
   content: {
     padding: spacing.md,
     paddingBottom: 110,
+  },
+  storeBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#ffffff',
+    borderRadius: 18,
+    padding: 14,
+    marginBottom: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.brand[200],
+    ...theme.shadow.card,
+  },
+  storeBannerIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: colors.brand[50],
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  storeBannerName: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: colors.neutral[900],
+  },
+  storeBannerMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 2,
+  },
+  storeBannerSub: {
+    fontSize: 12,
+    color: colors.neutral[500],
+    fontWeight: '600',
+  },
+  storeStatusPill: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: radii.full,
+  },
+  storeOpenPill: {
+    backgroundColor: colors.brand[50],
+  },
+  storeClosedPill: {
+    backgroundColor: '#fef2f2',
+  },
+  storeStatusText: {
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  storeOpenText: {
+    color: colors.brand[700],
+  },
+  storeClosedText: {
+    color: colors.status.error,
   },
   filterRow: {
     flexDirection: 'row',
@@ -365,8 +504,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     borderWidth: 1,
     borderColor: colors.neutral[200],
-    borderRadius: radii.lg,
-    paddingHorizontal: spacing.md,
+    borderRadius: 14,
+    paddingHorizontal: 14,
     paddingVertical: 10,
     gap: spacing.sm,
   },
@@ -377,9 +516,9 @@ const styles = StyleSheet.create({
     padding: 0,
   },
   filterChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: radii.lg,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: colors.neutral[300],
     backgroundColor: '#ffffff',
@@ -463,44 +602,80 @@ const styles = StyleSheet.create({
     color: colors.status.error,
     fontWeight: '600',
   },
+  productList: {
+    gap: 10,
+  },
   productCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     backgroundColor: '#ffffff',
-    borderRadius: radii.lg,
-    padding: spacing.md,
-    marginBottom: spacing.sm,
+    borderRadius: 18,
+    padding: 12,
     borderWidth: 1,
     borderColor: colors.neutral[200],
-    gap: spacing.md,
+    gap: 12,
+    ...theme.shadow.card,
+  },
+  thumbWrapper: {
+    width: 78,
+    height: 78,
+    borderRadius: 16,
+    backgroundColor: '#f6faf8',
+    borderWidth: 1,
+    borderColor: colors.neutral[100],
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 8,
+  },
+  productThumb: {
+    width: 58,
+    height: 58,
+  },
+  discountBadge: {
+    position: 'absolute',
+    top: -5,
+    left: -5,
+    backgroundColor: colors.brand[600],
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  discountBadgeText: {
+    color: '#ffffff',
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.2,
   },
   productBody: {
     flex: 1,
   },
+  productBrand: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.brand[700],
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
   productName: {
-    fontSize: typography.fontSize.body,
+    fontSize: 14,
     fontWeight: '700',
     color: colors.neutral[900],
-  },
-  productBrand: {
-    fontSize: typography.fontSize.caption,
-    color: colors.neutral[500],
     marginTop: 2,
+    lineHeight: 19,
   },
   priceRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-    marginTop: 6,
+    gap: 6,
+    marginTop: 5,
   },
   productPrice: {
-    fontSize: typography.fontSize.subheading,
+    fontSize: 16,
     fontWeight: '800',
     color: colors.neutral[900],
   },
   productMrp: {
-    fontSize: typography.fontSize.caption,
+    fontSize: 12,
     color: colors.neutral[400],
     textDecorationLine: 'line-through',
   },
@@ -508,14 +683,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    marginTop: 6,
+    marginTop: 4,
   },
   stockText: {
     fontSize: 11,
     fontWeight: '700',
   },
   stockIn: {
-    color: colors.brand[700],
+    color: colors.brand[600],
   },
   stockOut: {
     color: colors.status.error,
@@ -534,37 +709,38 @@ const styles = StyleSheet.create({
   },
   addBtn: {
     backgroundColor: colors.brand[50],
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: colors.brand[600],
-    borderRadius: radii.md,
-    paddingHorizontal: 18,
+    borderRadius: 12,
+    paddingHorizontal: 16,
     paddingVertical: 8,
   },
   addBtnText: {
     color: colors.brand[700],
-    fontSize: typography.fontSize.caption,
+    fontSize: 12,
     fontWeight: '800',
+    letterSpacing: 0.4,
   },
   disabledBtn: {
     backgroundColor: colors.neutral[100],
-    borderRadius: radii.md,
-    paddingHorizontal: 12,
+    borderRadius: 12,
+    paddingHorizontal: 10,
     paddingVertical: 8,
   },
   disabledBtnText: {
     color: colors.neutral[400],
-    fontSize: typography.fontSize.caption,
+    fontSize: 11,
     fontWeight: '700',
   },
   stepper: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.brand[600],
-    borderRadius: radii.md,
+    borderRadius: 12,
     overflow: 'hidden',
   },
   stepperBtn: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 11,
     paddingVertical: 8,
   },
   stepperBtnText: {
@@ -574,9 +750,9 @@ const styles = StyleSheet.create({
   },
   stepperQty: {
     color: '#ffffff',
-    fontSize: typography.fontSize.caption,
+    fontSize: 13,
     fontWeight: '800',
-    minWidth: 20,
+    minWidth: 18,
     textAlign: 'center',
   },
   floatingCartBar: {
@@ -584,28 +760,55 @@ const styles = StyleSheet.create({
     left: spacing.md,
     right: spacing.md,
     bottom: spacing.md,
-    backgroundColor: colors.brand[700],
-    borderRadius: radii.lg,
+    backgroundColor: colors.brand[800],
+    borderRadius: 18,
     paddingHorizontal: spacing.md,
-    paddingVertical: 14,
+    paddingVertical: 13,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     ...theme.shadow.elevated,
   },
+  floatingCartLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  floatingCountPill: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  floatingCountText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '800',
+  },
   floatingCartTitle: {
     color: '#ffffff',
-    fontSize: typography.fontSize.body,
-    fontWeight: '700',
+    fontSize: 14,
+    fontWeight: '800',
   },
   floatingCartSubtitle: {
-    color: colors.brand[100],
-    fontSize: typography.fontSize.caption,
-    marginTop: 2,
+    color: colors.brand[200],
+    fontSize: 11,
+    marginTop: 1,
+  },
+  floatingCtaPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: colors.brand[600],
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
   },
   floatingCartCta: {
     color: '#ffffff',
-    fontSize: typography.fontSize.body,
+    fontSize: 13,
     fontWeight: '800',
   },
 });
