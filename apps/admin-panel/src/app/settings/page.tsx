@@ -156,7 +156,7 @@ export default function FeatureFlagsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <SlidersHorizontal className="w-6 h-6 text-emerald-600" />
+            <SlidersHorizontal className="w-6 h-6 text-brand-600" />
             <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
               Platform Settings &amp; App Updates
             </h1>
@@ -201,13 +201,13 @@ export default function FeatureFlagsPage() {
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Smartphone className="w-4 h-4 text-emerald-600" />
+            <Smartphone className="w-4 h-4 text-brand-600" />
             <h2 className="text-sm font-semibold text-slate-800">
               Mobile App Force &amp; Soft Update Policies
             </h2>
           </div>
           <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+            <ShieldCheck className="w-3.5 h-3.5 text-brand-600" />
             Evaluated live on app launch &amp; foreground resume
           </span>
         </div>
@@ -267,7 +267,7 @@ export default function FeatureFlagsPage() {
                           updateDraftField(platform, 'latestVersion', e.target.value)
                         }
                         placeholder="1.2.0"
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-mono text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-mono text-slate-900 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
                       />
                     </div>
                     <div>
@@ -281,7 +281,7 @@ export default function FeatureFlagsPage() {
                           updateDraftField(platform, 'minSupportedVersion', e.target.value)
                         }
                         placeholder="1.1.0"
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-mono text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-mono text-slate-900 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
                       />
                     </div>
                   </div>
@@ -368,7 +368,7 @@ export default function FeatureFlagsPage() {
                           updateDraftField(platform, 'storeUrl', e.target.value)
                         }
                         placeholder="https://play.google.com/store/apps/details?id=..."
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
                       />
                     </div>
                     <div>
@@ -382,7 +382,7 @@ export default function FeatureFlagsPage() {
                           updateDraftField(platform, 'updateTitle', e.target.value)
                         }
                         placeholder="New YourMart Update Available"
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
                       />
                     </div>
                     <div>
@@ -396,7 +396,7 @@ export default function FeatureFlagsPage() {
                           updateDraftField(platform, 'updateMessage', e.target.value)
                         }
                         placeholder="What's new in this release..."
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
                       />
                     </div>
                   </div>
@@ -405,7 +405,7 @@ export default function FeatureFlagsPage() {
                     type="button"
                     disabled={isSaving}
                     onClick={() => void handleSavePolicy(platform)}
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 disabled:opacity-60 transition"
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-brand-600 text-white text-sm font-semibold hover:bg-brand-700 disabled:opacity-60 transition"
                   >
                     <Save className="w-4 h-4" />
                     {isSaving
@@ -426,7 +426,7 @@ export default function FeatureFlagsPage() {
             Authentication &amp; Platform Feature Flags
           </h2>
           <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+            <ShieldCheck className="w-3.5 h-3.5 text-brand-600" />
             Every change is recorded in Audit Trail
           </span>
         </div>
@@ -493,8 +493,8 @@ export default function FeatureFlagsPage() {
                     aria-label={`Toggle ${flag.name}`}
                     disabled={isBusy}
                     onClick={() => void handleToggle(flag)}
-                    className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 disabled:opacity-50 ${
-                      flag.enabled ? 'bg-emerald-600' : 'bg-slate-300'
+                    className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 disabled:opacity-50 ${
+                      flag.enabled ? 'bg-brand-600' : 'bg-slate-300'
                     }`}
                   >
                     <span

@@ -1,12 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import {
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { formatCurrency } from '@yourmart/shared-utils';
@@ -19,10 +12,7 @@ import {
 } from '../../../components';
 import { colors, radii, spacing, theme, typography } from '../../../theme';
 import { useCustomerCartStore } from '../../../stores/customer/cartStore';
-import {
-  useCartQuery,
-  useShopProductsQuery,
-} from '../hooks/useCustomerQueries';
+import { useCartQuery, useShopProductsQuery } from '../hooks/useCustomerQueries';
 import { extractCustomerErrorMessage, ShopProductListing } from '../api/customerApi';
 import { CustomerFeatureStackParamList } from '../types';
 
@@ -61,18 +51,14 @@ export function ShopScreen({ route, navigation }: ShopScreenProps) {
 
   const addLocalItem = useCustomerCartStore((state) => state.addLocalItem);
   const replaceConflictItem = useCustomerCartStore((state) => state.replaceConflictItem);
-  const updateLocalItemQuantity = useCustomerCartStore(
-    (state) => state.updateLocalItemQuantity,
-  );
+  const updateLocalItemQuantity = useCustomerCartStore((state) => state.updateLocalItemQuantity);
   const removeLocalItem = useCustomerCartStore((state) => state.removeLocalItem);
 
   const cartItems = useCustomerCartStore((state) => state.items);
   const cartItemCount = useCustomerCartStore((state) => state.itemCount);
   const cartSubtotal = useCustomerCartStore((state) => state.subtotal);
   const pendingConflict = useCustomerCartStore((state) => state.pendingConflict);
-  const clearPendingConflict = useCustomerCartStore(
-    (state) => state.clearPendingConflict,
-  );
+  const clearPendingConflict = useCustomerCartStore((state) => state.clearPendingConflict);
 
   const products = productsQuery.data?.items ?? [];
   const shopSummary = products[0]?.shop;
@@ -193,12 +179,7 @@ export function ShopScreen({ route, navigation }: ShopScreenProps) {
             onPress={() => setInStockOnly((prev) => !prev)}
             testID="shop-instock-toggle"
           >
-            <Text
-              style={[
-                styles.filterChipText,
-                inStockOnly && styles.filterChipTextActive,
-              ]}
-            >
+            <Text style={[styles.filterChipText, inStockOnly && styles.filterChipTextActive]}>
               In Stock
             </Text>
           </TouchableOpacity>
@@ -279,17 +260,12 @@ export function ShopScreen({ route, navigation }: ShopScreenProps) {
               const outOfStock = availableStock <= 0;
               const price = Number(item.price);
               const mrp = item.mrp ? Number(item.mrp) : null;
-              const discountPct =
-                mrp && mrp > price ? Math.round(((mrp - price) / mrp) * 100) : 0;
+              const discountPct = mrp && mrp > price ? Math.round(((mrp - price) / mrp) * 100) : 0;
               const cartEntry = cartItems.find((c) => c.shopProductId === item.id);
               const qtyInCart = cartEntry?.quantity ?? 0;
 
               return (
-                <View
-                  key={item.id}
-                  style={styles.productCard}
-                  testID={`shop-product-${item.id}`}
-                >
+                <View key={item.id} style={styles.productCard} testID={`shop-product-${item.id}`}>
                   {/* Product Thumbnail */}
                   <TouchableOpacity
                     style={styles.thumbWrapper}
@@ -311,9 +287,7 @@ export function ShopScreen({ route, navigation }: ShopScreenProps) {
                     />
                     {discountPct > 0 ? (
                       <View style={styles.discountBadge}>
-                        <Text style={styles.discountBadgeText}>
-                          {discountPct}% OFF
-                        </Text>
+                        <Text style={styles.discountBadgeText}>{discountPct}% OFF</Text>
                       </View>
                     ) : null}
                   </TouchableOpacity>
@@ -348,17 +322,12 @@ export function ShopScreen({ route, navigation }: ShopScreenProps) {
 
                     <View style={styles.badgeRow}>
                       <Text
-                        style={[
-                          styles.stockText,
-                          outOfStock ? styles.stockOut : styles.stockIn,
-                        ]}
+                        style={[styles.stockText, outOfStock ? styles.stockOut : styles.stockIn]}
                       >
                         {outOfStock ? 'Out of stock' : `${availableStock} in stock`}
                       </Text>
                       {item.variants && item.variants.length > 0 ? (
-                        <Text style={styles.variantPill}>
-                          {item.variants.length} options
-                        </Text>
+                        <Text style={styles.variantPill}>{item.variants.length} options</Text>
                       ) : null}
                     </View>
                   </TouchableOpacity>
@@ -427,7 +396,7 @@ export function ShopScreen({ route, navigation }: ShopScreenProps) {
           </View>
           <View style={styles.floatingCtaPill}>
             <Text style={styles.floatingCartCta}>View Basket</Text>
-            <Icon name="arrow-right" size={14} color="#ffffff" />
+            <Icon name="arrow-right" size={14} color={colors.status.success} />
           </View>
         </TouchableOpacity>
       ) : null}
@@ -438,7 +407,7 @@ export function ShopScreen({ route, navigation }: ShopScreenProps) {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#f4f7f6',
+    backgroundColor: colors.neutral[50],
   },
   container: {
     flex: 1,
@@ -772,15 +741,19 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: spacing.md,
     right: spacing.md,
-    bottom: spacing.md,
-    backgroundColor: colors.brand[800],
-    borderRadius: 18,
+    bottom: spacing.sm + 4,
+    backgroundColor: colors.status.success,
+    borderRadius: 16,
     paddingHorizontal: spacing.md,
-    paddingVertical: 13,
+    paddingVertical: 12,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    ...theme.shadow.elevated,
+    shadowColor: colors.neutral[900],
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.2,
+    shadowRadius: 14,
+    elevation: 8,
   },
   floatingCartLeft: {
     flexDirection: 'row',
@@ -791,7 +764,7 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 10,
-    backgroundColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: 'rgba(255,255,255,0.22)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -806,7 +779,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   floatingCartSubtitle: {
-    color: colors.brand[200],
+    color: 'rgba(255,255,255,0.88)',
     fontSize: 11,
     marginTop: 1,
   },
@@ -814,13 +787,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: colors.brand[600],
+    backgroundColor: '#ffffff',
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 12,
   },
   floatingCartCta: {
-    color: '#ffffff',
+    color: colors.status.success,
     fontSize: 13,
     fontWeight: '800',
   },

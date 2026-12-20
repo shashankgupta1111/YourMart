@@ -1,22 +1,10 @@
 import React, { useState } from 'react';
-import {
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatCurrency } from '@yourmart/shared-utils';
-import {
-  EmptyState,
-  ErrorState,
-  Icon,
-  LoadingState,
-  RemoteImage,
-} from '../../../components';
+import { EmptyState, ErrorState, Icon, LoadingState, RemoteImage } from '../../../components';
 import { colors, radii, spacing, theme } from '../../../theme';
 import { useCustomerCartStore } from '../../../stores/customer/cartStore';
 import { useProductDetailQuery } from '../hooks/useCustomerQueries';
@@ -38,9 +26,7 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
   const productQuery = useProductDetailQuery(productId);
   const addLocalItem = useCustomerCartStore((state) => state.addLocalItem);
   const pendingConflict = useCustomerCartStore((state) => state.pendingConflict);
-  const clearPendingConflict = useCustomerCartStore(
-    (state) => state.clearPendingConflict,
-  );
+  const clearPendingConflict = useCustomerCartStore((state) => state.clearPendingConflict);
 
   if (productQuery.isLoading) {
     return <LoadingState message="Loading product details..." />;
@@ -50,10 +36,7 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
     return (
       <ErrorState
         title="Could not load product"
-        message={extractCustomerErrorMessage(
-          productQuery.error,
-          'Please try again shortly.',
-        )}
+        message={extractCustomerErrorMessage(productQuery.error, 'Please try again shortly.')}
         onRetry={() => void productQuery.refetch()}
       />
     );
@@ -73,8 +56,7 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
   }
 
   const variants = item.variants ?? [];
-  const activeVariant =
-    variants.find((v) => v.id === selectedVariantId) ?? variants[0] ?? null;
+  const activeVariant = variants.find((v) => v.id === selectedVariantId) ?? variants[0] ?? null;
   const displayPrice = activeVariant ? Number(activeVariant.price) : Number(item.price);
   const mrp = item.mrp ? Number(item.mrp) : null;
   const savings = mrp && mrp > displayPrice ? mrp - displayPrice : 0;
@@ -145,9 +127,7 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
               </View>
             ) : null}
 
-            {item.product.brand ? (
-              <Text style={styles.brand}>{item.product.brand}</Text>
-            ) : null}
+            {item.product.brand ? <Text style={styles.brand}>{item.product.brand}</Text> : null}
 
             <Text style={styles.title} testID="product-detail-title">
               {item.product.name}
@@ -162,9 +142,7 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
               ) : null}
               {savings > 0 ? (
                 <View style={styles.savingsPill}>
-                  <Text style={styles.savingsText}>
-                    Save {formatCurrency(savings)}
-                  </Text>
+                  <Text style={styles.savingsText}>Save {formatCurrency(savings)}</Text>
                 </View>
               ) : null}
             </View>
@@ -175,20 +153,10 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
                 <Text style={styles.metaChipText}>15 min delivery</Text>
               </View>
               <View
-                style={[
-                  styles.metaChip,
-                  outOfStock ? styles.stockOutChip : styles.stockInChip,
-                ]}
+                style={[styles.metaChip, outOfStock ? styles.stockOutChip : styles.stockInChip]}
               >
-                <Text
-                  style={[
-                    styles.stockBadge,
-                    outOfStock ? styles.stockOut : styles.stockIn,
-                  ]}
-                >
-                  {outOfStock
-                    ? 'Currently out of stock'
-                    : `${availableStock} units available`}
+                <Text style={[styles.stockBadge, outOfStock ? styles.stockOut : styles.stockIn]}>
+                  {outOfStock ? 'Currently out of stock' : `${availableStock} units available`}
                 </Text>
               </View>
             </View>
@@ -211,27 +179,14 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
                 return (
                   <TouchableOpacity
                     key={variant.id}
-                    style={[
-                      styles.variantChip,
-                      isSelected && styles.variantChipActive,
-                    ]}
+                    style={[styles.variantChip, isSelected && styles.variantChipActive]}
                     onPress={() => setSelectedVariantId(variant.id)}
                     testID={`variant-option-${variant.id}`}
                   >
-                    <Text
-                      style={[
-                        styles.variantName,
-                        isSelected && styles.variantNameActive,
-                      ]}
-                    >
+                    <Text style={[styles.variantName, isSelected && styles.variantNameActive]}>
                       {variant.name}
                     </Text>
-                    <Text
-                      style={[
-                        styles.variantPrice,
-                        isSelected && styles.variantNameActive,
-                      ]}
-                    >
+                    <Text style={[styles.variantPrice, isSelected && styles.variantNameActive]}>
                       {formatCurrency(Number(variant.price))}
                     </Text>
                   </TouchableOpacity>
@@ -246,10 +201,7 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
             <Text style={styles.conflictTitle}>Replace existing basket?</Text>
             <Text style={styles.conflictMessage}>{pendingConflict.message}</Text>
             <View style={styles.conflictActions}>
-              <TouchableOpacity
-                style={styles.conflictSecondaryBtn}
-                onPress={clearPendingConflict}
-              >
+              <TouchableOpacity style={styles.conflictSecondaryBtn} onPress={clearPendingConflict}>
                 <Text style={styles.conflictSecondaryText}>Keep Current</Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -271,12 +223,7 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
       </ScrollView>
 
       {/* Bottom Action Bar */}
-      <View
-        style={[
-          styles.footer,
-          { paddingBottom: Math.max(insets.bottom, spacing.md) },
-        ]}
-      >
+      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
         <View style={styles.qtyControl}>
           <TouchableOpacity
             style={styles.qtyBtn}
@@ -317,7 +264,7 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#f4f7f6',
+    backgroundColor: colors.neutral[50],
   },
   container: {
     flex: 1,
@@ -337,7 +284,7 @@ const styles = StyleSheet.create({
   },
   imageStage: {
     height: 200,
-    backgroundColor: '#effaf4',
+    backgroundColor: colors.brand[50],
     alignItems: 'center',
     justifyContent: 'center',
     padding: spacing.lg,

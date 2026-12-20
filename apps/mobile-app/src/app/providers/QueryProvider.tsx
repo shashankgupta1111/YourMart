@@ -1,4 +1,4 @@
-import React, { ReactNode, useEffect } from 'react';
+import React, { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MobileAccountType, UserRole } from '@yourmart/shared-types';
 import {
@@ -11,9 +11,10 @@ function createIsolatedQueryClient(): QueryClient {
     defaultOptions: {
       queries: {
         retry: 1,
-        staleTime: 30_000,
+        staleTime: 60_000,
         gcTime: 5 * 60_000,
         refetchOnWindowFocus: false,
+        refetchOnReconnect: false,
       },
       mutations: {
         retry: 0,
@@ -71,10 +72,6 @@ export interface QueryProviderProps {
 
 export function QueryProvider({ children }: QueryProviderProps) {
   const activeAccountType = useSessionRegistryStore((state) => state.activeAccountType);
-
-  useEffect(() => {
-    return registerAccountCleanupHook(clearAccountQueryCache);
-  }, []);
 
   const activeClient = activeAccountType
     ? getQueryClientForAccount(activeAccountType)

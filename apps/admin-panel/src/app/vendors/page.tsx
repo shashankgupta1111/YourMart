@@ -200,7 +200,7 @@ export default function VendorsAdminPage() {
               setCreateError(null);
               setShowAddModal(true);
             }}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-semibold bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 shadow-xs transition-colors"
+            className="flex items-center gap-2 px-4 py-2 text-sm font-semibold bg-brand-600 text-white rounded-lg hover:bg-brand-700 shadow-xs transition-colors"
           >
             <Plus className="w-4 h-4" /> Add Vendor
           </button>
@@ -363,7 +363,7 @@ export default function VendorsAdminPage() {
                     setFormState((s) => ({ ...s, businessName: e.target.value }))
                   }
                   placeholder="e.g. Sharma Fresh Mart LLP"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
                 />
               </div>
 
@@ -380,7 +380,7 @@ export default function VendorsAdminPage() {
                       setFormState((s) => ({ ...s, ownerName: e.target.value }))
                     }
                     placeholder="e.g. Rajesh Sharma"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
                   />
                 </div>
                 <div>
@@ -395,7 +395,7 @@ export default function VendorsAdminPage() {
                       setFormState((s) => ({ ...s, phone: e.target.value }))
                     }
                     placeholder="9876543210"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
                   />
                 </div>
               </div>
@@ -411,7 +411,7 @@ export default function VendorsAdminPage() {
                     setFormState((s) => ({ ...s, email: e.target.value }))
                   }
                   placeholder="owner@business.com"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
                 />
               </div>
 
@@ -427,7 +427,7 @@ export default function VendorsAdminPage() {
                       setFormState((s) => ({ ...s, gstin: e.target.value }))
                     }
                     placeholder="29ABCDE1234F1Z5"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono text-slate-900 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
                   />
                 </div>
                 <div>
@@ -441,7 +441,7 @@ export default function VendorsAdminPage() {
                       setFormState((s) => ({ ...s, pan: e.target.value }))
                     }
                     placeholder="ABCDE1234F"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono text-slate-900 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
                   />
                 </div>
               </div>
@@ -457,7 +457,7 @@ export default function VendorsAdminPage() {
                 <button
                   type="submit"
                   disabled={creating}
-                  className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 disabled:opacity-60"
+                  className="px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-semibold hover:bg-brand-700 disabled:opacity-60"
                 >
                   {creating ? 'Creating...' : 'Create & Approve Vendor'}
                 </button>

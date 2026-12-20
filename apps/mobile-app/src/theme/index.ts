@@ -40,9 +40,9 @@ export const WORKSPACE_META: Record<MobileAccountType, WorkspaceVisualMeta> = {
     title: 'Delivery Partner',
     subtitle: 'Claim hyperlocal delivery jobs, navigate trips & track earnings',
     badgeLabel: 'Rider',
-    accentColor: colors.accent.amberDark,
-    accentBg: '#fffbeb',
-    accentBorder: '#fde68a',
+    accentColor: colors.status.success,
+    accentBg: '#edfbf5',
+    accentBorder: '#b2ebd4',
     iconName: 'bike',
   },
 };
@@ -58,7 +58,7 @@ export const theme = {
     elevated: '#ffffff',
     border: colors.neutral[200],
     divider: colors.neutral[100],
-    splash: colors.brand[900],
+    splash: colors.brand[500],
   },
   text: {
     primary: colors.neutral[900],

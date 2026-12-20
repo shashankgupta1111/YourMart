@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { realtimeClient } from '../../../services/realtime';
 import { UserRole } from '@yourmart/shared-types';
 import {
   ActiveDelivery,
@@ -69,7 +70,9 @@ export function useAvailableJobsQuery(enabled = true) {
     queryKey: DELIVERY_QUERY_KEYS.availableJobs,
     queryFn: () => deliveryApi.getAvailableJobs(),
     enabled,
-    refetchInterval: enabled ? 15_000 : false,
+    // WebSocket pushes DELIVERY_JOB_AVAILABLE in real time; only poll slowly if socket is disconnected
+    refetchInterval: () =>
+      enabled && realtimeClient.getState() !== 'connected' ? 60_000 : false,
   });
 }
 

@@ -98,13 +98,23 @@ export function normalizePlatform(raw: string): MobilePlatform {
   );
 }
 
+const POLICY_CACHE_TTL_MS = 60_000;
+
 @Injectable()
 export class AppVersionService {
   private readonly logger = new Logger(AppVersionService.name);
+  private defaultsEnsured = false;
+  private policyCache = new Map<
+    MobilePlatform,
+    { record: MobileAppVersionPolicyRecord; expiresAt: number }
+  >();
 
   constructor(private readonly prisma: PrismaService) {}
 
   private async ensureDefaultPolicies(): Promise<void> {
+    if (this.defaultsEnsured) {
+      return;
+    }
     const platforms: MobilePlatform[] = ['android', 'ios'];
     for (const platform of platforms) {
       const def = DEFAULT_POLICIES[platform];
@@ -123,6 +133,7 @@ export class AppVersionService {
         },
       });
     }
+    this.defaultsEnsured = true;
   }
 
   async listPolicies(): Promise<MobileAppVersionPolicyRecord[]> {
@@ -191,6 +202,11 @@ export class AppVersionService {
       },
     });
 
+    this.policyCache.set(platform, {
+      record: updated,
+      expiresAt: Date.now() + POLICY_CACHE_TTL_MS,
+    });
+
     this.logger.log(
       `[APP VERSION] ${platform} updated by admin ${adminId}: latest=${updated.latestVersion}, min=${updated.minSupportedVersion}, soft=${updated.softUpdateEnabled}, force=${updated.forceUpdateEnabled}`,
     );
@@ -205,11 +221,22 @@ export class AppVersionService {
     const platform = normalizePlatform(rawPlatform);
     const currentVersion = (rawCurrentVersion || '1.0.0').trim();
 
-    await this.ensureDefaultPolicies();
-
-    const policy = await this.prisma.mobileAppVersionPolicy.findUnique({
-      where: { platform },
-    });
+    let policy: MobileAppVersionPolicyRecord | null = null;
+    const cached = this.policyCache.get(platform);
+    if (cached && cached.expiresAt > Date.now()) {
+      policy = cached.record;
+    } else {
+      await this.ensureDefaultPolicies();
+      policy = await this.prisma.mobileAppVersionPolicy.findUnique({
+        where: { platform },
+      });
+      if (policy) {
+        this.policyCache.set(platform, {
+          record: policy,
+          expiresAt: Date.now() + POLICY_CACHE_TTL_MS,
+        });
+      }
+    }
 
     const fallback = DEFAULT_POLICIES[platform];
     const latestVersion = policy?.latestVersion ?? fallback.latestVersion;

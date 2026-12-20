@@ -1,8 +1,11 @@
 import React from 'react';
-import { createNativeStackNavigator, NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import {
+  createNativeStackNavigator,
+  NativeStackNavigationProp,
+} from '@react-navigation/native-stack';
+import { createBottomTabNavigator, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useNavigation } from '@react-navigation/native';
-import { ErrorState, Icon, LoadingState } from '../components';
+import { CustomTabBar, ErrorState, Icon, LoadingState } from '../components';
 import { colors } from '../theme';
 import { DeliveryStackParamList, DeliveryTabParamList } from './types';
 import { JobsFeedScreen } from '../features/delivery/screens/JobsFeedScreen';
@@ -31,27 +34,17 @@ function DeliveryHeaderBell() {
   );
 }
 
+const renderDeliveryTabBar = (props: BottomTabBarProps) => <CustomTabBar {...props} />;
+
 function DeliveryTabs() {
   return (
     <Tab.Navigator
+      tabBar={renderDeliveryTabBar}
       screenOptions={{
         headerRight: () => <DeliveryHeaderBell />,
         headerStyle: { backgroundColor: '#ffffff' },
         headerTintColor: colors.neutral[900],
         headerTitleStyle: { fontWeight: '700' },
-        tabBarActiveTintColor: colors.brand[600],
-        tabBarInactiveTintColor: colors.neutral[500],
-        tabBarStyle: {
-          borderTopColor: colors.neutral[200],
-          backgroundColor: '#ffffff',
-          height: 84,
-          paddingBottom: 26,
-          paddingTop: 8,
-        },
-        tabBarLabelStyle: {
-          fontSize: 11,
-          fontWeight: '600',
-        },
       }}
     >
       <Tab.Screen
@@ -162,11 +155,7 @@ export function DeliveryNavigator() {
         headerTitleStyle: { fontWeight: '700' },
       }}
     >
-      <Stack.Screen
-        name="DeliveryTabs"
-        component={DeliveryTabs}
-        options={{ headerShown: false }}
-      />
+      <Stack.Screen name="DeliveryTabs" component={DeliveryTabs} options={{ headerShown: false }} />
       <Stack.Screen name="DeliveryJobDetail" options={{ title: 'Delivery Trip' }}>
         {({ navigation }) => (
           <ActiveTripScreen

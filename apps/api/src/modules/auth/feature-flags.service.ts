@@ -37,13 +37,20 @@ const DEFAULT_FLAGS: Array<{
   },
 ];
 
+const FLAG_CACHE_TTL_MS = 60_000;
+
 @Injectable()
 export class FeatureFlagsService {
   private readonly logger = new Logger(FeatureFlagsService.name);
+  private defaultsEnsured = false;
+  private flagCache = new Map<string, { enabled: boolean; expiresAt: number }>();
 
   constructor(private readonly prisma: PrismaService) {}
 
   private async ensureDefaultFlags(): Promise<void> {
+    if (this.defaultsEnsured) {
+      return;
+    }
     for (const def of DEFAULT_FLAGS) {
       await this.prisma.featureFlag.upsert({
         where: { key: def.key },
@@ -56,6 +63,7 @@ export class FeatureFlagsService {
         },
       });
     }
+    this.defaultsEnsured = true;
   }
 
   async listFlags(): Promise<FeatureFlagItem[]> {
@@ -66,11 +74,20 @@ export class FeatureFlagsService {
   }
 
   async isEnabled(key: string): Promise<boolean> {
+    const cached = this.flagCache.get(key);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.enabled;
+    }
     const flag = await this.prisma.featureFlag.findUnique({
       where: { key },
       select: { enabled: true },
     });
-    return flag?.enabled ?? false;
+    const enabled = flag?.enabled ?? false;
+    this.flagCache.set(key, {
+      enabled,
+      expiresAt: Date.now() + FLAG_CACHE_TTL_MS,
+    });
+    return enabled;
   }
 
   async updateFlag(
@@ -107,6 +124,11 @@ export class FeatureFlagsService {
           newValue: updated.enabled,
         },
       },
+    });
+
+    this.flagCache.set(updated.key, {
+      enabled: updated.enabled,
+      expiresAt: Date.now() + FLAG_CACHE_TTL_MS,
     });
 
     this.logger.log(

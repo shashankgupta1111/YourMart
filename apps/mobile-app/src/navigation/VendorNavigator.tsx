@@ -1,8 +1,12 @@
 import React, { useState } from 'react';
-import { createNativeStackNavigator, NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import {
+  createNativeStackNavigator,
+  NativeStackNavigationProp,
+} from '@react-navigation/native-stack';
+import { createBottomTabNavigator, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useNavigation } from '@react-navigation/native';
 import { VerificationStatus } from '@yourmart/shared-types';
+import { CustomTabBar } from '../components/CustomTabBar';
 import { ErrorState } from '../components/ErrorState';
 import { Icon } from '../components/Icon';
 import { LoadingState } from '../components/LoadingState';
@@ -39,24 +43,17 @@ function VendorHeaderBell() {
   );
 }
 
+const renderVendorTabBar = (props: BottomTabBarProps) => <CustomTabBar {...props} />;
+
 function VendorTabs() {
   return (
     <Tab.Navigator
+      tabBar={renderVendorTabBar}
       screenOptions={{
         headerRight: () => <VendorHeaderBell />,
-        tabBarActiveTintColor: colors.brand[600],
-        tabBarInactiveTintColor: colors.neutral[500],
-        tabBarStyle: {
-          backgroundColor: '#ffffff',
-          borderTopColor: colors.neutral[200],
-          height: 84,
-          paddingBottom: 26,
-          paddingTop: 8,
-        },
-        tabBarLabelStyle: {
-          fontSize: 11,
-          fontWeight: '600',
-        },
+        headerStyle: { backgroundColor: '#ffffff' },
+        headerTintColor: colors.neutral[900],
+        headerTitleStyle: { fontWeight: '700' },
       }}
     >
       <Tab.Screen
@@ -174,11 +171,7 @@ export function VendorNavigator() {
         headerTitleStyle: { fontWeight: '700' },
       }}
     >
-      <Stack.Screen
-        name="VendorTabs"
-        component={VendorTabs}
-        options={{ headerShown: false }}
-      />
+      <Stack.Screen name="VendorTabs" component={VendorTabs} options={{ headerShown: false }} />
       <Stack.Screen
         name="VendorOrderDetail"
         component={OrderDetailScreen}

@@ -1,12 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  Animated,
-  StatusBar,
-  Easing,
-} from 'react-native';
+import { View, Text, StyleSheet, Animated, StatusBar, Easing } from 'react-native';
 import { Icon } from './Icon';
 import { colors } from '../theme';
 
@@ -81,7 +74,7 @@ export function SplashScreen({
 
   return (
     <Animated.View style={[styles.container, { opacity: screenFade }]}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.brand[900]} />
+      <StatusBar barStyle="light-content" backgroundColor={colors.brand[500]} />
       <View style={styles.centerContent}>
         <Animated.View
           style={[
@@ -93,9 +86,9 @@ export function SplashScreen({
           ]}
         >
           <View style={styles.logoBadge}>
-            <Icon name="cart" size={46} color="#ffffff" />
+            <Icon name="cart" size={46} color={colors.brand[600]} />
             <View style={styles.starBadge}>
-              <Icon name="star" size={14} color={colors.accent.amber} />
+              <Icon name="star" size={14} color={colors.brand[500]} />
             </View>
           </View>
         </Animated.View>
@@ -122,7 +115,7 @@ export function SplashScreen({
 const styles = StyleSheet.create({
   container: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: colors.brand[900],
+    backgroundColor: colors.brand[500],
     zIndex: 9999,
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -142,14 +135,14 @@ const styles = StyleSheet.create({
     width: 100,
     height: 100,
     borderRadius: 28,
-    backgroundColor: colors.brand[600],
+    backgroundColor: '#ffffff',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
-    borderColor: colors.brand[400],
-    shadowColor: colors.brand[500],
+    borderColor: 'rgba(255, 255, 255, 0.6)',
+    shadowColor: colors.brand[900],
     shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.5,
+    shadowOpacity: 0.25,
     shadowRadius: 20,
     elevation: 12,
   },
@@ -157,7 +150,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 8,
     right: 8,
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.brand[50],
     borderRadius: 10,
     padding: 3,
   },
@@ -169,7 +162,7 @@ const styles = StyleSheet.create({
   },
   tagline: {
     fontSize: 15,
-    color: colors.brand[200],
+    color: colors.brand[50],
     marginTop: 8,
     fontWeight: '600',
     letterSpacing: 0.2,
@@ -181,20 +174,20 @@ const styles = StyleSheet.create({
   badgeRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(5, 150, 105, 0.4)',
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: 'rgba(52, 211, 153, 0.3)',
+    borderColor: 'rgba(255, 255, 255, 0.3)',
   },
   badgeText: {
-    color: colors.brand[100],
+    color: '#ffffff',
     fontSize: 12,
     fontWeight: '700',
   },
   dot: {
-    color: colors.brand[300],
+    color: colors.brand[100],
     marginHorizontal: 8,
   },
 });

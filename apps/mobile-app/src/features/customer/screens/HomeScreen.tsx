@@ -47,14 +47,7 @@ export interface HomeScreenProps {
   navigation: HomeScreenNavigationProp;
 }
 
-const CATEGORY_TINTS = [
-  '#ecfdf5',
-  '#fffbeb',
-  '#eff6ff',
-  '#fef2f2',
-  '#f5f3ff',
-  '#f0fdf4',
-];
+const CATEGORY_TINTS = ['#fff5ed', '#fffbeb', '#eff6ff', '#fef2f2', '#f5f3ff', '#f0fdf4'];
 
 function pickCategoryIcon(slug: string): IconName {
   const normalized = slug.toLowerCase();
@@ -78,9 +71,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
   const insets = useSafeAreaInsets();
   const [searchText, setSearchText] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string | undefined>(
-    undefined,
-  );
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     const trimmed = searchText.trim();
@@ -94,9 +85,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
     return () => clearTimeout(timer);
   }, [searchText]);
 
-  const customerSession = useSessionRegistryStore(
-    (state) => state.sessions[UserRole.CUSTOMER],
-  );
+  const customerSession = useSessionRegistryStore((state) => state.sessions[UserRole.CUSTOMER]);
   const selectedAddress = useCustomerAddressStore((state) => state.getSelectedAddress());
   const cartItemCount = useCustomerCartStore((state) => state.itemCount);
   const cartSubtotal = useCustomerCartStore((state) => state.subtotal);
@@ -193,12 +182,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
         testID="customer-home-scroll"
       >
         {/* Premium Emerald Header */}
-        <View
-          style={[
-            styles.heroHeader,
-            { paddingTop: Math.max(insets.top + 10, spacing.md) },
-          ]}
-        >
+        <View style={[styles.heroHeader, { paddingTop: Math.max(insets.top + 10, spacing.md) }]}>
           <View style={styles.headerRow}>
             <TouchableOpacity
               style={styles.locationSelector}
@@ -377,9 +361,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
                   <TouchableOpacity
                     key={cat.id}
                     style={styles.categoryCard}
-                    onPress={() =>
-                      setSelectedCategoryId(isSelected ? undefined : cat.id)
-                    }
+                    onPress={() => setSelectedCategoryId(isSelected ? undefined : cat.id)}
                     activeOpacity={0.8}
                     testID={`home-category-${cat.id}`}
                   >
@@ -408,10 +390,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
                       )}
                     </View>
                     <Text
-                      style={[
-                        styles.categoryName,
-                        isSelected && styles.categoryNameActive,
-                      ]}
+                      style={[styles.categoryName, isSelected && styles.categoryNameActive]}
                       numberOfLines={2}
                     >
                       {cat.name}
@@ -474,9 +453,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
               icon="store"
               title="No deliverable shops found"
               description="No verified open shops match your current location or filter. Try clearing filters or choosing another address."
-              actionLabel={
-                selectedCategoryId || trimmedSearch ? 'Reset Filters' : 'Change Address'
-              }
+              actionLabel={selectedCategoryId || trimmedSearch ? 'Reset Filters' : 'Change Address'}
               onAction={() => {
                 if (selectedCategoryId || trimmedSearch) {
                   setSelectedCategoryId(undefined);
@@ -597,9 +574,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
                         {shop._count?.shopProducts !== undefined ? (
                           <>
                             <View style={styles.metaDivider} />
-                            <Text style={styles.metaText}>
-                              {shop._count.shopProducts} items
-                            </Text>
+                            <Text style={styles.metaText}>{shop._count.shopProducts} items</Text>
                           </>
                         ) : null}
 
@@ -643,7 +618,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
           </View>
           <View style={styles.floatingCartCta}>
             <Text style={styles.floatingCartCtaText}>View Basket</Text>
-            <Icon name="arrow-right" size={15} color="#ffffff" />
+            <Icon name="arrow-right" size={15} color={colors.status.success} />
           </View>
         </TouchableOpacity>
       ) : null}
@@ -654,7 +629,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#f4f7f6',
+    backgroundColor: colors.neutral[50],
   },
   container: {
     flex: 1,
@@ -722,7 +697,7 @@ const styles = StyleSheet.create({
     minWidth: 19,
     height: 19,
     borderRadius: 10,
-    backgroundColor: colors.accent.amber,
+    backgroundColor: '#ffffff',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 4,
@@ -730,7 +705,7 @@ const styles = StyleSheet.create({
     borderColor: colors.brand[800],
   },
   cartBadgeText: {
-    color: colors.neutral[900],
+    color: colors.brand[700],
     fontSize: 10,
     fontWeight: '900',
   },
@@ -781,7 +756,7 @@ const styles = StyleSheet.create({
   promoBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ecfdf5',
+    backgroundColor: colors.brand[50],
     borderRadius: 20,
     padding: spacing.md,
     marginBottom: spacing.md,
@@ -1106,15 +1081,19 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: spacing.md,
     right: spacing.md,
-    bottom: spacing.md,
-    backgroundColor: colors.brand[800],
-    borderRadius: 18,
+    bottom: spacing.sm + 4,
+    backgroundColor: colors.status.success,
+    borderRadius: 16,
     paddingHorizontal: spacing.md,
-    paddingVertical: 13,
+    paddingVertical: 12,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    ...theme.shadow.elevated,
+    shadowColor: colors.neutral[900],
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.2,
+    shadowRadius: 14,
+    elevation: 8,
   },
   floatingCartLeft: {
     flexDirection: 'row',
@@ -1125,7 +1104,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 10,
-    backgroundColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: 'rgba(255,255,255,0.22)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1140,7 +1119,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   floatingCartSubtitle: {
-    color: colors.brand[200],
+    color: 'rgba(255,255,255,0.88)',
     fontSize: 12,
     marginTop: 1,
   },
@@ -1148,13 +1127,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: colors.brand[600],
+    backgroundColor: '#ffffff',
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 12,
   },
   floatingCartCtaText: {
-    color: '#ffffff',
+    color: colors.status.success,
     fontSize: 13,
     fontWeight: '800',
   },

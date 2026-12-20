@@ -72,7 +72,7 @@ export function AdminSidebar() {
   return (
     <aside className="w-64 bg-slate-900 text-slate-300 flex flex-col shrink-0 min-h-screen">
       <div className="p-6 border-b border-slate-800 flex items-center gap-3">
-        <div className="w-9 h-9 rounded-lg bg-emerald-500 text-slate-950 font-black flex items-center justify-center text-lg shadow-sm">
+        <div className="w-9 h-9 rounded-lg bg-brand-500 text-white font-black flex items-center justify-center text-lg shadow-sm">
           YM
         </div>
         <div>
@@ -91,7 +91,7 @@ export function AdminSidebar() {
               href={item.href}
               className={`flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors ${
                 isActive
-                  ? 'bg-emerald-600 text-white shadow-sm'
+                  ? 'bg-brand-600 text-white shadow-sm'
                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
               }`}
             >
@@ -106,7 +106,7 @@ export function AdminSidebar() {
         {adminUser && (
           <div className="px-3 py-2.5 rounded-lg bg-slate-800/70 border border-slate-700/60">
             <div className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+              <ShieldCheck className="w-4 h-4 text-brand-400 shrink-0" />
               <span className="text-xs font-semibold text-white truncate">
                 {adminUser.name || 'Admin'}
               </span>
@@ -119,7 +119,7 @@ export function AdminSidebar() {
                 {adminUser.subRoles.map((role) => (
                   <span
                     key={role}
-                    className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-950/80 text-emerald-300 border border-emerald-800/60"
+                    className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-brand-900/60 text-brand-200 border border-brand-700/60"
                   >
                     {role}
                   </span>

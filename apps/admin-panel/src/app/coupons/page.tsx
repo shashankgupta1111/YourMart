@@ -99,7 +99,7 @@ export default function CouponsAdminPage() {
           <button
             type="button"
             onClick={handleCreateCoupon}
-            className="flex items-center gap-2 px-3.5 py-2 text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg shadow-xs transition-colors"
+            className="flex items-center gap-2 px-3.5 py-2 text-sm font-semibold bg-brand-600 hover:bg-brand-700 text-white rounded-lg shadow-xs transition-colors"
           >
             <Plus className="w-4 h-4" /> Create Coupon
           </button>

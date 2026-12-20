@@ -127,6 +127,18 @@ export class RateLimitGuard implements CanActivate {
     }
 
     const now = Date.now();
+    // Bounded lazy sweep prevents unbounded Map growth when Redis is offline
+    if (this.memoryBuckets.size > 5_000) {
+      for (const [bucketKey, bucket] of this.memoryBuckets) {
+        if (now >= bucket.resetAt) {
+          this.memoryBuckets.delete(bucketKey);
+        }
+      }
+      if (this.memoryBuckets.size > 10_000) {
+        this.memoryBuckets.clear();
+      }
+    }
+
     const existing = this.memoryBuckets.get(key);
     if (!existing || now >= existing.resetAt) {
       this.memoryBuckets.set(key, {

@@ -1,26 +1,11 @@
 import React, { useState } from 'react';
-import {
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatCurrency } from '@yourmart/shared-utils';
-import {
-  EmptyState,
-  ErrorState,
-  Icon,
-  LoadingState,
-  RemoteImage,
-} from '../../../components';
+import { EmptyState, ErrorState, Icon, LoadingState, RemoteImage } from '../../../components';
 import { colors, radii, spacing, theme } from '../../../theme';
-import {
-  useCartQuery,
-  useSyncCartToServerMutation,
-} from '../hooks/useCustomerQueries';
+import { useCartQuery, useSyncCartToServerMutation } from '../hooks/useCustomerQueries';
 import { useCustomerCartStore } from '../../../stores/customer/cartStore';
 import { extractCustomerErrorMessage } from '../api/customerApi';
 import { CustomerFeatureStackParamList } from '../types';
@@ -34,9 +19,7 @@ export function CartScreen({ navigation }: CartScreenProps) {
   const [actionError, setActionError] = useState<string | null>(null);
   const cartQuery = useCartQuery();
   const syncCartToServer = useSyncCartToServerMutation();
-  const updateLocalItemQuantity = useCustomerCartStore(
-    (state) => state.updateLocalItemQuantity,
-  );
+  const updateLocalItemQuantity = useCustomerCartStore((state) => state.updateLocalItemQuantity);
   const removeLocalItem = useCustomerCartStore((state) => state.removeLocalItem);
   const clearLocalCart = useCustomerCartStore((state) => state.clearLocalCart);
 
@@ -48,10 +31,7 @@ export function CartScreen({ navigation }: CartScreenProps) {
     return (
       <ErrorState
         title="Could not load basket"
-        message={extractCustomerErrorMessage(
-          cartQuery.error,
-          'Please try again in a moment.',
-        )}
+        message={extractCustomerErrorMessage(cartQuery.error, 'Please try again in a moment.')}
         onRetry={() => void cartQuery.refetch()}
       />
     );
@@ -65,9 +45,7 @@ export function CartScreen({ navigation }: CartScreenProps) {
         title="Your basket is empty"
         description="Browse nearby shops and add fresh groceries or daily essentials."
         actionLabel="Browse Shops"
-        onAction={() =>
-          navigation.navigate('CustomerTabs', { screen: 'CustomerHomeTab' })
-        }
+        onAction={() => navigation.navigate('CustomerTabs', { screen: 'CustomerHomeTab' })}
       />
     );
   }
@@ -75,8 +53,7 @@ export function CartScreen({ navigation }: CartScreenProps) {
   const minOrderAmount = Number(cart.shop?.minOrderAmount ?? 0);
   const belowMinOrder = minOrderAmount > 0 && cart.subtotal < minOrderAmount;
   const hasOutOfStock = cart.items.some((item) => !item.inStock);
-  const canCheckout =
-    Boolean(cart.shop?.isOpen ?? true) && !belowMinOrder && !hasOutOfStock;
+  const canCheckout = Boolean(cart.shop?.isOpen ?? true) && !belowMinOrder && !hasOutOfStock;
 
   const handleQuantityChange = (cartItemId: string, nextQty: number) => {
     setActionError(null);
@@ -163,11 +140,7 @@ export function CartScreen({ navigation }: CartScreenProps) {
         {/* Items */}
         <View testID="cart-items-list" style={styles.itemsList}>
           {cart.items.map((item) => (
-            <View
-              key={item.id}
-              style={styles.itemCard}
-              testID={`cart-item-${item.id}`}
-            >
+            <View key={item.id} style={styles.itemCard} testID={`cart-item-${item.id}`}>
               <View style={styles.itemThumbBox}>
                 <RemoteImage
                   uri={item.image}
@@ -183,9 +156,7 @@ export function CartScreen({ navigation }: CartScreenProps) {
                 <Text style={styles.itemName} numberOfLines={2}>
                   {item.productName}
                 </Text>
-                <Text style={styles.itemUnitPrice}>
-                  {formatCurrency(item.unitPrice)} each
-                </Text>
+                <Text style={styles.itemUnitPrice}>{formatCurrency(item.unitPrice)} each</Text>
                 {!item.inStock ? (
                   <Text style={styles.outOfStockWarning}>
                     Only {item.availableStock} left in stock
@@ -200,9 +171,7 @@ export function CartScreen({ navigation }: CartScreenProps) {
               </View>
 
               <View style={styles.itemRight}>
-                <Text style={styles.itemTotal}>
-                  {formatCurrency(item.totalItemPrice)}
-                </Text>
+                <Text style={styles.itemTotal}>{formatCurrency(item.totalItemPrice)}</Text>
                 <View style={styles.stepper}>
                   <TouchableOpacity
                     style={styles.stepperBtn}
@@ -246,12 +215,7 @@ export function CartScreen({ navigation }: CartScreenProps) {
         </View>
       </ScrollView>
 
-      <View
-        style={[
-          styles.footer,
-          { paddingBottom: Math.max(insets.bottom, spacing.md) },
-        ]}
-      >
+      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
         <TouchableOpacity
           style={[
             styles.checkoutBtn,
@@ -279,7 +243,7 @@ export function CartScreen({ navigation }: CartScreenProps) {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#f4f7f6',
+    backgroundColor: colors.neutral[50],
   },
   container: {
     flex: 1,

@@ -154,7 +154,7 @@ export default function DeliveryAdminPage() {
                         type="button"
                         disabled={approvingId === d.id}
                         onClick={() => handleApprove(d.id)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition-colors shadow-xs disabled:opacity-50"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-brand-600 text-white hover:bg-brand-700 transition-colors shadow-xs disabled:opacity-50"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" /> Approve KYC
                       </button>

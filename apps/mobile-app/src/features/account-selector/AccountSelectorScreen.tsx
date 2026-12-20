@@ -1,12 +1,5 @@
 import React, { useState } from 'react';
-import {
-  Image,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MobileAccountType, UserRole } from '@yourmart/shared-types';
@@ -90,10 +83,7 @@ export function AccountSelectorScreen({ navigation }: Props) {
     >
       {/* Premium Brand Hero */}
       <View
-        style={[
-          styles.heroBanner,
-          { paddingTop: Math.max(insets.top + spacing.md, spacing.xl) },
-        ]}
+        style={[styles.heroBanner, { paddingTop: Math.max(insets.top + spacing.md, spacing.xl) }]}
       >
         <View style={styles.heroTopRow}>
           <View style={styles.logoPill}>
@@ -156,9 +146,7 @@ export function AccountSelectorScreen({ navigation }: Props) {
                       testID={`signed-in-badge-${UserRole.CUSTOMER}`}
                     >
                       <Icon name="check" size={11} color={colors.brand[700]} />
-                      <Text style={styles.signedInText}>
-                        {customerSession.user.phone}
-                      </Text>
+                      <Text style={styles.signedInText}>{customerSession.user.phone}</Text>
                     </View>
                   ) : (
                     <View style={styles.recommendedBadge}>
@@ -230,11 +218,7 @@ export function AccountSelectorScreen({ navigation }: Props) {
             const partnerBusy = busyRole === role;
 
             return (
-              <View
-                key={role}
-                style={styles.secondaryCard}
-                testID={`workspace-card-${role}`}
-              >
+              <View key={role} style={styles.secondaryCard} testID={`workspace-card-${role}`}>
                 <TouchableOpacity
                   onPress={() => {
                     void handleSelectWorkspace(role);
@@ -263,9 +247,7 @@ export function AccountSelectorScreen({ navigation }: Props) {
 
                     <View style={styles.secondaryCopy}>
                       <View style={styles.titleRow}>
-                        <Text style={styles.secondaryTitle}>
-                          {partnerMeta.title}
-                        </Text>
+                        <Text style={styles.secondaryTitle}>{partnerMeta.title}</Text>
                         {partnerSession ? (
                           <View
                             style={styles.signedInBadgeSubtle}
@@ -323,7 +305,7 @@ export function AccountSelectorScreen({ navigation }: Props) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f4f7f6',
+    backgroundColor: colors.neutral[50],
   },
   scrollContent: {
     flexGrow: 1,

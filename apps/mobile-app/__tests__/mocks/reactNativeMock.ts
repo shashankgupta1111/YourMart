@@ -16,6 +16,9 @@ class MockAnimatedValue {
   constructor(initial: number) {
     this.val = initial;
   }
+  setValue(next: number): void {
+    this.val = next;
+  }
   interpolate(): number {
     return this.val;
   }
@@ -64,12 +67,27 @@ export const View = createMockComponent('View');
 export const Text = createMockComponent('Text');
 export const TextInput = createMockComponent('TextInput');
 export const TouchableOpacity = createMockComponent('TouchableOpacity');
+export const Pressable = createMockComponent('Pressable');
 export const ScrollView = createMockComponent('ScrollView');
 export const KeyboardAvoidingView = createMockComponent('KeyboardAvoidingView');
 export const ActivityIndicator = createMockComponent('ActivityIndicator');
 export const StatusBar = createMockComponent('StatusBar');
 export const Image = createMockComponent('Image');
 export const Modal = createMockComponent('Modal');
+
+export const PanResponder = {
+  create: () => ({ panHandlers: {} }),
+};
+
+export const PermissionsAndroid = {
+  PERMISSIONS: {
+    ACCESS_FINE_LOCATION: 'android.permission.ACCESS_FINE_LOCATION',
+  },
+  RESULTS: {
+    GRANTED: 'granted',
+  },
+  request: jest.fn(async () => 'granted'),
+};
 
 export const AppState = {
   currentState: 'active',
@@ -83,6 +101,11 @@ export const Linking = {
 
 export const AppRegistry = {
   registerComponent: jest.fn(),
+};
+
+export const Vibration = {
+  vibrate: jest.fn(),
+  cancel: jest.fn(),
 };
 
 export const NativeModules: Record<string, unknown> = {};

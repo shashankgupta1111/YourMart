@@ -1,13 +1,12 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { createBottomTabNavigator, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import { CustomTabBar } from '../components/CustomTabBar';
 import { Icon } from '../components/Icon';
 import { colors } from '../theme';
 import { CustomerTabParamList } from './types';
 import { CustomerFeatureStackParamList } from '../features/customer/types';
-import {
-  CustomerStackPlaceholderScreen,
-} from '../features/customer/screens/CustomerPlaceholders';
+import { CustomerStackPlaceholderScreen } from '../features/customer/screens/CustomerPlaceholders';
 import { NotificationsScreen } from '../features/notifications/NotificationsScreen';
 import { HomeScreen } from '../features/customer/screens/HomeScreen';
 import { ShopScreen } from '../features/customer/screens/ShopScreen';
@@ -22,20 +21,14 @@ import { ProfileScreen } from '../features/customer/screens/ProfileScreen';
 const Stack = createNativeStackNavigator<CustomerFeatureStackParamList>();
 const Tab = createBottomTabNavigator<CustomerTabParamList>();
 
+const renderCustomerTabBar = (props: BottomTabBarProps) => <CustomTabBar {...props} />;
+
 function CustomerTabs() {
   return (
     <Tab.Navigator
+      tabBar={renderCustomerTabBar}
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.brand[600],
-        tabBarInactiveTintColor: colors.neutral[500],
-        tabBarStyle: {
-          borderTopColor: colors.neutral[200],
-          backgroundColor: '#ffffff',
-          height: 84,
-          paddingBottom: 26,
-          paddingTop: 8,
-        },
       }}
     >
       <Tab.Screen
@@ -92,11 +85,7 @@ export function CustomerNavigator() {
         headerTitleStyle: { fontWeight: '700' },
       }}
     >
-      <Stack.Screen
-        name="CustomerTabs"
-        component={CustomerTabs}
-        options={{ headerShown: false }}
-      />
+      <Stack.Screen name="CustomerTabs" component={CustomerTabs} options={{ headerShown: false }} />
       <Stack.Screen
         name="ShopDetail"
         component={ShopScreen}
@@ -107,11 +96,7 @@ export function CustomerNavigator() {
         component={ProductDetailScreen}
         options={{ title: 'Product Details' }}
       />
-      <Stack.Screen
-        name="Cart"
-        component={CartScreen}
-        options={{ title: 'My Basket' }}
-      />
+      <Stack.Screen name="Cart" component={CartScreen} options={{ title: 'My Basket' }} />
       <Stack.Screen
         name="Checkout"
         component={CheckoutScreen}
@@ -127,11 +112,7 @@ export function CustomerNavigator() {
         component={AddressBookScreen}
         options={{ title: 'Saved Addresses' }}
       />
-      <Stack.Screen
-        name="Review"
-        component={ReviewPlaceholder}
-        options={{ title: 'Rate Order' }}
-      />
+      <Stack.Screen name="Review" component={ReviewPlaceholder} options={{ title: 'Rate Order' }} />
     </Stack.Navigator>
   );
 }

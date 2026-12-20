@@ -15,10 +15,7 @@ import { OrderStatus, PaymentMethod } from '@yourmart/shared-types';
 import { formatCurrency } from '@yourmart/shared-utils';
 import { EmptyState, ErrorState, Icon, LoadingState } from '../../../components';
 import { colors, radii, spacing, theme, typography } from '../../../theme';
-import {
-  useCancelOrderMutation,
-  useOrderDetailQuery,
-} from '../hooks/useCustomerQueries';
+import { useCancelOrderMutation, useOrderDetailQuery } from '../hooks/useCustomerQueries';
 import { extractCustomerErrorMessage } from '../api/customerApi';
 import { CustomerFeatureStackParamList } from '../types';
 import { realtimeClient } from '../../../services/realtime';
@@ -105,10 +102,7 @@ export function OrderTrackingScreen({ route, navigation }: OrderTrackingScreenPr
     return (
       <ErrorState
         title="Could not load order"
-        message={extractCustomerErrorMessage(
-          orderQuery.error,
-          'Please try refreshing this order.',
-        )}
+        message={extractCustomerErrorMessage(orderQuery.error, 'Please try refreshing this order.')}
         onRetry={() => void orderQuery.refetch()}
       />
     );
@@ -122,17 +116,14 @@ export function OrderTrackingScreen({ route, navigation }: OrderTrackingScreenPr
         title="Order not found"
         description="We could not locate this order in your account."
         actionLabel="View Orders"
-        onAction={() =>
-          navigation.navigate('CustomerTabs', { screen: 'CustomerOrdersTab' })
-        }
+        onAction={() => navigation.navigate('CustomerTabs', { screen: 'CustomerOrdersTab' })}
       />
     );
   }
 
   const isTerminalCancelled =
     order.status === OrderStatus.CANCELLED || order.status === OrderStatus.REJECTED;
-  const canCancel =
-    order.status === OrderStatus.PENDING || order.status === OrderStatus.ACCEPTED;
+  const canCancel = order.status === OrderStatus.PENDING || order.status === OrderStatus.ACCEPTED;
   const currentRank = STATUS_PROGRESS_RANK[order.status] ?? 0;
 
   const handoverOtp =
@@ -150,9 +141,7 @@ export function OrderTrackingScreen({ route, navigation }: OrderTrackingScreenPr
       });
       setShowCancelConfirm(false);
     } catch (error) {
-      setCancelError(
-        extractCustomerErrorMessage(error, 'Could not cancel this order.'),
-      );
+      setCancelError(extractCustomerErrorMessage(error, 'Could not cancel this order.'));
     }
   };
 
@@ -167,176 +156,159 @@ export function OrderTrackingScreen({ route, navigation }: OrderTrackingScreenPr
         keyboardShouldPersistTaps="handled"
         testID="order-tracking-scroll"
       >
-      {/* Top Status Banner */}
-      <View
-        style={[
-          styles.topCard,
-          isTerminalCancelled && styles.topCardCancelled,
-        ]}
-      >
-        <View style={styles.topRow}>
-          <Text style={styles.orderNumber} testID="tracking-order-number">
-            {order.orderNumber}
-          </Text>
-          <Text style={styles.statusTag} testID="tracking-order-status">
-            {order.status.replace(/_/g, ' ')}
-          </Text>
-        </View>
-        <Text style={styles.shopTitle}>{order.shop?.name ?? 'YourMart Store'}</Text>
-        <Text style={styles.subText}>
-          {isTerminalCancelled
-            ? 'This order is no longer active.'
-            : order.status === OrderStatus.DELIVERED
-              ? 'Delivered successfully!'
-              : 'Live status synced with shop & delivery partner'}
-        </Text>
-      </View>
-
-      {/* 6-Digit Handover OTP Card */}
-      {handoverOtp && !isTerminalCancelled ? (
-        <View style={styles.otpCard} testID="tracking-otp-card">
-          <Text style={styles.otpLabel}>6-DIGIT HANDOVER OTP</Text>
-          <Text style={styles.otpCode} testID="tracking-otp-code">
-            {handoverOtp}
-          </Text>
-          <Text style={styles.otpHint}>
-            Share this 6-digit code with your delivery partner at your doorstep to
-            confirm handover.
-          </Text>
-        </View>
-      ) : null}
-
-      {/* Timeline Stepper */}
-      <View style={styles.card} testID="tracking-timeline">
-        <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>Order Progress</Text>
-          <TouchableOpacity
-            onPress={() => void orderQuery.refetch()}
-            testID="tracking-refresh-button"
-          >
-            <Text style={styles.refreshText}>Refresh</Text>
-          </TouchableOpacity>
-        </View>
-
-        {TIMELINE_STEPS.map((step, index) => {
-          const isDone = !isTerminalCancelled && currentRank >= index;
-          return (
-            <View key={step.key} style={styles.stepRow}>
-              <View style={styles.indicatorCol}>
-                <View style={[styles.dot, isDone ? styles.dotDone : styles.dotPending]}>
-                  {isDone ? <Icon name="check" size={10} color="#ffffff" /> : null}
-                </View>
-                {index < TIMELINE_STEPS.length - 1 ? (
-                  <View
-                    style={[styles.line, isDone ? styles.lineDone : styles.linePending]}
-                  />
-                ) : null}
-              </View>
-              <View style={styles.stepBody}>
-                <Text
-                  style={[styles.stepTitle, !isDone && styles.stepTitlePending]}
-                >
-                  {step.title}
-                </Text>
-                <Text style={styles.stepDesc}>{step.description}</Text>
-              </View>
-            </View>
-          );
-        })}
-      </View>
-
-      {/* Items & Payment Summary */}
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Order Summary</Text>
-        {order.items.map((item) => (
-          <View key={item.id} style={styles.summaryRow}>
-            <Text style={styles.itemText}>
-              {item.quantity} × {item.productName}
+        {/* Top Status Banner */}
+        <View style={[styles.topCard, isTerminalCancelled && styles.topCardCancelled]}>
+          <View style={styles.topRow}>
+            <Text style={styles.orderNumber} testID="tracking-order-number">
+              {order.orderNumber}
             </Text>
-            <Text style={styles.itemPrice}>
-              {formatCurrency(Number(item.totalPrice))}
+            <Text style={styles.statusTag} testID="tracking-order-status">
+              {order.status.replace(/_/g, ' ')}
             </Text>
           </View>
-        ))}
-
-        <View style={styles.divider} />
-
-        <View style={styles.summaryRow}>
-          <Text style={styles.summaryLabel}>Payment Method</Text>
-          <Text style={styles.summaryVal}>
-            {order.paymentMethod === PaymentMethod.ONLINE_RAZORPAY
-              ? `Online (${order.paymentStatus})`
-              : `Cash on Delivery (${order.paymentStatus})`}
+          <Text style={styles.shopTitle}>{order.shop?.name ?? 'YourMart Store'}</Text>
+          <Text style={styles.subText}>
+            {isTerminalCancelled
+              ? 'This order is no longer active.'
+              : order.status === OrderStatus.DELIVERED
+                ? 'Delivered successfully!'
+                : 'Live status synced with shop & delivery partner'}
           </Text>
         </View>
-        <View style={styles.summaryRow}>
-          <Text style={styles.totalLabel}>Total Amount</Text>
-          <Text style={styles.totalVal}>
-            {formatCurrency(Number(order.totalAmount))}
-          </Text>
-        </View>
-      </View>
 
-      {/* Cancel Order Action (only while PENDING or ACCEPTED) */}
-      {canCancel ? (
-        <View style={styles.card} testID="tracking-cancel-section">
-          {!showCancelConfirm ? (
+        {/* 6-Digit Handover OTP Card */}
+        {handoverOtp && !isTerminalCancelled ? (
+          <View style={styles.otpCard} testID="tracking-otp-card">
+            <Text style={styles.otpLabel}>6-DIGIT HANDOVER OTP</Text>
+            <Text style={styles.otpCode} testID="tracking-otp-code">
+              {handoverOtp}
+            </Text>
+            <Text style={styles.otpHint}>
+              Share this 6-digit code with your delivery partner at your doorstep to confirm
+              handover.
+            </Text>
+          </View>
+        ) : null}
+
+        {/* Timeline Stepper */}
+        <View style={styles.card} testID="tracking-timeline">
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionTitle}>Order Progress</Text>
             <TouchableOpacity
-              style={styles.cancelOutlineBtn}
-              onPress={() => setShowCancelConfirm(true)}
-              testID="tracking-cancel-button"
+              onPress={() => void orderQuery.refetch()}
+              testID="tracking-refresh-button"
             >
-              <Text style={styles.cancelOutlineText}>Cancel Order</Text>
+              <Text style={styles.refreshText}>Refresh</Text>
             </TouchableOpacity>
-          ) : (
-            <View>
-              <Text style={styles.cancelConfirmTitle}>Cancel this order?</Text>
-              <Text style={styles.cancelConfirmDesc}>
-                Reserved stock will be released immediately.
-              </Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Reason for cancellation (optional)"
-                placeholderTextColor={colors.neutral[400]}
-                value={cancelReason}
-                onChangeText={setCancelReason}
-                testID="tracking-cancel-reason-input"
-              />
-              {cancelError ? (
-                <Text style={styles.errorText}>{cancelError}</Text>
-              ) : null}
-              <View style={styles.cancelActionsRow}>
-                <TouchableOpacity
-                  style={styles.keepBtn}
-                  onPress={() => setShowCancelConfirm(false)}
-                >
-                  <Text style={styles.keepBtnText}>Keep Order</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.confirmCancelBtn}
-                  onPress={() => void handleConfirmCancel()}
-                  disabled={cancelOrder.isPending}
-                  testID="tracking-confirm-cancel-button"
-                >
-                  <Text style={styles.confirmCancelText}>
-                    {cancelOrder.isPending ? 'Cancelling...' : 'Confirm Cancel'}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          )}
-        </View>
-      ) : null}
+          </View>
 
-      <TouchableOpacity
-        style={styles.homeBtn}
-        onPress={() =>
-          navigation.navigate('CustomerTabs', { screen: 'CustomerHomeTab' })
-        }
-        testID="tracking-home-button"
-      >
-        <Text style={styles.homeBtnText}>Back to Home</Text>
-      </TouchableOpacity>
+          {TIMELINE_STEPS.map((step, index) => {
+            const isDone = !isTerminalCancelled && currentRank >= index;
+            return (
+              <View key={step.key} style={styles.stepRow}>
+                <View style={styles.indicatorCol}>
+                  <View style={[styles.dot, isDone ? styles.dotDone : styles.dotPending]}>
+                    {isDone ? <Icon name="check" size={10} color="#ffffff" /> : null}
+                  </View>
+                  {index < TIMELINE_STEPS.length - 1 ? (
+                    <View style={[styles.line, isDone ? styles.lineDone : styles.linePending]} />
+                  ) : null}
+                </View>
+                <View style={styles.stepBody}>
+                  <Text style={[styles.stepTitle, !isDone && styles.stepTitlePending]}>
+                    {step.title}
+                  </Text>
+                  <Text style={styles.stepDesc}>{step.description}</Text>
+                </View>
+              </View>
+            );
+          })}
+        </View>
+
+        {/* Items & Payment Summary */}
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Order Summary</Text>
+          {order.items.map((item) => (
+            <View key={item.id} style={styles.summaryRow}>
+              <Text style={styles.itemText}>
+                {item.quantity} × {item.productName}
+              </Text>
+              <Text style={styles.itemPrice}>{formatCurrency(Number(item.totalPrice))}</Text>
+            </View>
+          ))}
+
+          <View style={styles.divider} />
+
+          <View style={styles.summaryRow}>
+            <Text style={styles.summaryLabel}>Payment Method</Text>
+            <Text style={styles.summaryVal}>
+              {order.paymentMethod === PaymentMethod.ONLINE_RAZORPAY
+                ? `Online (${order.paymentStatus})`
+                : `Cash on Delivery (${order.paymentStatus})`}
+            </Text>
+          </View>
+          <View style={styles.summaryRow}>
+            <Text style={styles.totalLabel}>Total Amount</Text>
+            <Text style={styles.totalVal}>{formatCurrency(Number(order.totalAmount))}</Text>
+          </View>
+        </View>
+
+        {/* Cancel Order Action (only while PENDING or ACCEPTED) */}
+        {canCancel ? (
+          <View style={styles.card} testID="tracking-cancel-section">
+            {!showCancelConfirm ? (
+              <TouchableOpacity
+                style={styles.cancelOutlineBtn}
+                onPress={() => setShowCancelConfirm(true)}
+                testID="tracking-cancel-button"
+              >
+                <Text style={styles.cancelOutlineText}>Cancel Order</Text>
+              </TouchableOpacity>
+            ) : (
+              <View>
+                <Text style={styles.cancelConfirmTitle}>Cancel this order?</Text>
+                <Text style={styles.cancelConfirmDesc}>
+                  Reserved stock will be released immediately.
+                </Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Reason for cancellation (optional)"
+                  placeholderTextColor={colors.neutral[400]}
+                  value={cancelReason}
+                  onChangeText={setCancelReason}
+                  testID="tracking-cancel-reason-input"
+                />
+                {cancelError ? <Text style={styles.errorText}>{cancelError}</Text> : null}
+                <View style={styles.cancelActionsRow}>
+                  <TouchableOpacity
+                    style={styles.keepBtn}
+                    onPress={() => setShowCancelConfirm(false)}
+                  >
+                    <Text style={styles.keepBtnText}>Keep Order</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.confirmCancelBtn}
+                    onPress={() => void handleConfirmCancel()}
+                    disabled={cancelOrder.isPending}
+                    testID="tracking-confirm-cancel-button"
+                  >
+                    <Text style={styles.confirmCancelText}>
+                      {cancelOrder.isPending ? 'Cancelling...' : 'Confirm Cancel'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+          </View>
+        ) : null}
+
+        <TouchableOpacity
+          style={styles.homeBtn}
+          onPress={() => navigation.navigate('CustomerTabs', { screen: 'CustomerHomeTab' })}
+          testID="tracking-home-button"
+        >
+          <Text style={styles.homeBtnText}>Back to Home</Text>
+        </TouchableOpacity>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -387,7 +359,7 @@ const styles = StyleSheet.create({
   },
   subText: {
     fontSize: typography.fontSize.caption,
-    color: '#d1fae5',
+    color: colors.brand[100],
     marginTop: 4,
   },
   otpCard: {

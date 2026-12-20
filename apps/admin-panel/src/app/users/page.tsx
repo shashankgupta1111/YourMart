@@ -86,7 +86,7 @@ export default function UsersAdminPage() {
               placeholder="Search name, phone, email..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pl-9 pr-3 py-1.5 text-sm bg-white border border-slate-300 rounded-lg shadow-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              className="pl-9 pr-3 py-1.5 text-sm bg-white border border-slate-300 rounded-lg shadow-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-brand-500"
             />
           </div>
 

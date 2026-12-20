@@ -10,11 +10,16 @@ const config: Config = {
     extend: {
       colors: {
         brand: {
-          50: '#ecfdf5',
-          100: '#d1fae5',
-          500: '#10b981', // YourMart Emerald
-          600: '#059669',
-          700: '#047857',
+          50: '#fff5ed',
+          100: '#ffe8d4',
+          200: '#ffd0a8',
+          300: '#ffae70',
+          400: '#ff8236',
+          500: '#fc8019', // Swiggy Signature Orange
+          600: '#f15700', // Swiggy Primary CTA Orange
+          700: '#c94500',
+          800: '#b33b00',
+          900: '#7c2d12',
         },
       },
     },

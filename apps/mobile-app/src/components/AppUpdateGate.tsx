@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AppState,
   AppStateStatus,
@@ -23,45 +23,67 @@ export interface AppUpdateGateProps {
   currentVersion?: string;
 }
 
+const MIN_CHECK_INTERVAL_MS = 5 * 60_000; // Avoid redundant API calls on rapid app switches
+
 export function AppUpdateGate({
   currentVersion = CURRENT_APP_VERSION,
 }: AppUpdateGateProps) {
   const [updateInfo, setUpdateInfo] = useState<MobileUpdateCheckResponse | null>(null);
   const [visible, setVisible] = useState(false);
+  const lastCheckAtRef = useRef<number>(0);
+  const isMountedRef = useRef(true);
 
-  const runCheck = useCallback(async () => {
-    const result = await checkMobileAppUpdate(currentVersion);
-    if (!result || result.updateType === 'NONE') {
-      setVisible(false);
-      setUpdateInfo(null);
-      return;
-    }
-
-    if (result.updateType === 'SOFT') {
-      const dismissedVersion = await getDismissedSoftUpdateVersion();
-      if (dismissedVersion === result.latestVersion) {
-        setVisible(false);
+  const runCheck = useCallback(
+    async (force = false) => {
+      const now = Date.now();
+      if (!force && now - lastCheckAtRef.current < MIN_CHECK_INTERVAL_MS) {
         return;
       }
-    }
+      lastCheckAtRef.current = now;
 
-    setUpdateInfo(result);
-    setVisible(true);
-  }, [currentVersion]);
+      const result = await checkMobileAppUpdate(currentVersion);
+      if (!isMountedRef.current) {
+        return;
+      }
+
+      if (!result || result.updateType === 'NONE') {
+        setVisible(false);
+        setUpdateInfo(null);
+        return;
+      }
+
+      if (result.updateType === 'SOFT') {
+        const dismissedVersion = await getDismissedSoftUpdateVersion();
+        if (!isMountedRef.current) {
+          return;
+        }
+        if (dismissedVersion === result.latestVersion) {
+          setVisible(false);
+          return;
+        }
+      }
+
+      setUpdateInfo(result);
+      setVisible(true);
+    },
+    [currentVersion],
+  );
 
   useEffect(() => {
-    void runCheck();
+    isMountedRef.current = true;
+    void runCheck(true);
 
     const subscription = AppState.addEventListener(
       'change',
       (nextState: AppStateStatus) => {
         if (nextState === 'active') {
-          void runCheck();
+          void runCheck(false);
         }
       },
     );
 
     return () => {
+      isMountedRef.current = false;
       subscription.remove();
     };
   }, [runCheck]);
@@ -99,6 +121,7 @@ export function AppUpdateGate({
     <Modal
       visible={visible}
       transparent
+      hardwareAccelerated
       animationType="fade"
       statusBarTranslucent
       onRequestClose={() => {
