@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
+import type { Request, Response } from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { TransformInterceptor } from './core/interceptors/transform.interceptor';
@@ -74,7 +75,7 @@ export function parseCorsOrigins(
   return nonWildcard.length > 0 ? nonWildcard : DEFAULT_DEV_CORS_ORIGINS;
 }
 
-async function bootstrap() {
+async function createApp(): Promise<NestExpressApplication> {
   const allowedOrigins = parseCorsOrigins();
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
@@ -146,6 +147,40 @@ async function bootstrap() {
     SwaggerModule.setup('api/docs', app, document);
   }
 
+  return app;
+}
+
+type ExpressHandler = (req: Request, res: Response) => void;
+
+let cachedHandler: ExpressHandler | null = null;
+let initPromise: Promise<ExpressHandler> | null = null;
+
+async function getServerlessHandler(): Promise<ExpressHandler> {
+  if (cachedHandler) {
+    return cachedHandler;
+  }
+  if (!initPromise) {
+    initPromise = (async () => {
+      const app = await createApp();
+      await app.init();
+      const instance = app.getHttpAdapter().getInstance() as ExpressHandler;
+      cachedHandler = instance;
+      return instance;
+    })().catch((err: unknown) => {
+      initPromise = null;
+      throw err;
+    });
+  }
+  return initPromise;
+}
+
+export default async function handler(req: Request, res: Response): Promise<void> {
+  const expressApp = await getServerlessHandler();
+  expressApp(req, res);
+}
+
+async function bootstrap() {
+  const app = await createApp();
   const port = process.env.PORT || 4000;
   await app.listen(port);
   console.log(`YourMart API running at http://localhost:${port}/api/v1`);
@@ -153,7 +188,10 @@ async function bootstrap() {
     console.log(`Swagger Docs available at http://localhost:${port}/api/docs`);
   }
 }
-bootstrap().catch((err: unknown) => {
-  console.error('Failed to bootstrap YourMart API:', err);
-  process.exit(1);
-});
+
+if (!process.env.VERCEL) {
+  bootstrap().catch((err: unknown) => {
+    console.error('Failed to bootstrap YourMart API:', err);
+    process.exit(1);
+  });
+}
