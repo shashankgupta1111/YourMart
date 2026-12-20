@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../core/database/prisma.service';
+import { expandSearchTerms } from '../../common/search-synonyms';
 import { NearbyShopsDto } from './dto/nearby-shops.dto';
 import { CreateAddressDto, UpdateAddressDto } from './dto/create-address.dto';
 
@@ -83,10 +84,38 @@ export class CustomerService {
       ? Prisma.sql`AND s.category_id = ${dto.categoryId}::uuid`
       : Prisma.empty;
 
-    const trimmedSearch = dto.search?.trim();
-    const searchPattern = trimmedSearch ? `%${trimmedSearch}%` : null;
-    const searchFilter = searchPattern
-      ? Prisma.sql`AND (s.name ILIKE ${searchPattern} OR COALESCE(s.description, '') ILIKE ${searchPattern})`
+    const searchTerms = expandSearchTerms(dto.search);
+    const searchPatterns = searchTerms.map((term) => `%${term}%`);
+    const searchPatternArray =
+      searchPatterns.length > 0
+        ? Prisma.sql`ARRAY[${Prisma.join(
+            searchPatterns.map((p) => Prisma.sql`${p}`),
+            ', ',
+          )}]::text[]`
+        : null;
+    const searchFilter = searchPatternArray
+      ? Prisma.sql`AND (
+          s.name ILIKE ANY(${searchPatternArray})
+          OR COALESCE(s.description, '') ILIKE ANY(${searchPatternArray})
+          OR EXISTS (
+            SELECT 1
+            FROM vendor_categories vc
+            WHERE vc.id = s.category_id
+              AND vc.name ILIKE ANY(${searchPatternArray})
+          )
+          OR EXISTS (
+            SELECT 1
+            FROM shop_products sp
+            INNER JOIN products p ON p.id = sp.product_id
+            WHERE sp.shop_id = s.id
+              AND sp.is_active = true
+              AND (
+                p.name ILIKE ANY(${searchPatternArray})
+                OR COALESCE(p.brand, '') ILIKE ANY(${searchPatternArray})
+                OR COALESCE(p.description, '') ILIKE ANY(${searchPatternArray})
+              )
+          )
+        )`
       : Prisma.empty;
 
     const rows = await this.prisma.$queryRaw<NearbyShopRawRow[]>(Prisma.sql`

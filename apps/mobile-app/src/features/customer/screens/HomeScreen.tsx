@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Image,
   ScrollView,
@@ -77,9 +77,22 @@ function estimateDeliveryEta(distanceKm?: number): string {
 export function HomeScreen({ navigation }: HomeScreenProps) {
   const insets = useSafeAreaInsets();
   const [searchText, setSearchText] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | undefined>(
     undefined,
   );
+
+  useEffect(() => {
+    const trimmed = searchText.trim();
+    if (!trimmed) {
+      setDebouncedSearch('');
+      return;
+    }
+    const timer = setTimeout(() => {
+      setDebouncedSearch(trimmed);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchText]);
 
   const customerSession = useSessionRegistryStore(
     (state) => state.sessions[UserRole.CUSTOMER],
@@ -104,7 +117,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
 
   const homeQuery = useCustomerHomeQuery(coordinates);
 
-  const trimmedSearch = searchText.trim();
+  const trimmedSearch = debouncedSearch.trim();
   const useFilteredNearby =
     Boolean(coordinates) && (Boolean(selectedCategoryId) || trimmedSearch.length > 0);
 
@@ -122,12 +135,36 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
       : null,
   );
 
-  const catalogueSearchQuery = useCatalogueSearchQuery(trimmedSearch, selectedCategoryId);
+  const catalogueSearchQuery = useCatalogueSearchQuery(trimmedSearch);
 
   const categories = homeQuery.data?.categories ?? [];
-  const displayedShops: NearbyShopItem[] = useFilteredNearby
-    ? (nearbyShopsQuery.data ?? [])
-    : (homeQuery.data?.nearbyShops ?? []);
+  const displayedShops: NearbyShopItem[] = useMemo(() => {
+    if (useFilteredNearby) {
+      return nearbyShopsQuery.data ?? [];
+    }
+    const base = homeQuery.data?.nearbyShops ?? [];
+    if (!selectedCategoryId && !trimmedSearch) {
+      return base;
+    }
+    const q = trimmedSearch.toLowerCase();
+    return base.filter((shop) => {
+      if (selectedCategoryId && shop.categoryId !== selectedCategoryId) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        shop.name.toLowerCase().includes(q) ||
+        (shop.description ?? '').toLowerCase().includes(q) ||
+        (shop.category?.name ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [
+    useFilteredNearby,
+    nearbyShopsQuery.data,
+    homeQuery.data?.nearbyShops,
+    selectedCategoryId,
+    trimmedSearch,
+  ]);
 
   const isLoadingFeed = homeQuery.isLoading || (useFilteredNearby && nearbyShopsQuery.isLoading);
   const activeError = homeQuery.error ?? (useFilteredNearby ? nearbyShopsQuery.error : null);
@@ -260,32 +297,53 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
           catalogueSearchQuery.data &&
           catalogueSearchQuery.data.length > 0 ? (
             <View style={styles.catalogueSection} testID="home-catalogue-matches">
-              <Text style={styles.sectionTitle}>Catalogue Matches</Text>
+              <Text style={styles.sectionTitle}>Matching Products</Text>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 style={{ marginTop: spacing.xs }}
               >
-                {catalogueSearchQuery.data.slice(0, 8).map((product) => (
-                  <View key={product.id} style={styles.catalogueChip}>
-                    <RemoteImage
-                      uri={product.baseImage}
-                      style={styles.catalogueThumb}
-                      fallbackIcon="package"
-                      fallbackIconSize={18}
-                    />
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.catalogueChipTitle} numberOfLines={1}>
-                        {product.name}
-                      </Text>
-                      {product.brand ? (
-                        <Text style={styles.catalogueChipBrand} numberOfLines={1}>
-                          {product.brand}
+                {catalogueSearchQuery.data.slice(0, 10).map((product) => {
+                  const topOffer = product.shopOffers?.[0];
+                  return (
+                    <TouchableOpacity
+                      key={product.id}
+                      style={styles.catalogueChip}
+                      activeOpacity={0.85}
+                      disabled={!topOffer}
+                      onPress={() => {
+                        if (topOffer) {
+                          navigation.navigate('ProductDetail', {
+                            productId: topOffer.id,
+                            shopId: topOffer.shopId,
+                          });
+                        }
+                      }}
+                    >
+                      <RemoteImage
+                        uri={product.baseImage}
+                        style={styles.catalogueThumb}
+                        fallbackIcon="package"
+                        fallbackIconSize={18}
+                      />
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.catalogueChipTitle} numberOfLines={1}>
+                          {product.name}
                         </Text>
-                      ) : null}
-                    </View>
-                  </View>
-                ))}
+                        {topOffer ? (
+                          <Text style={styles.catalogueChipPrice} numberOfLines={1}>
+                            {formatCurrency(Number(topOffer.price))}
+                            {topOffer.shop?.name ? ` · ${topOffer.shop.name}` : ''}
+                          </Text>
+                        ) : product.brand ? (
+                          <Text style={styles.catalogueChipBrand} numberOfLines={1}>
+                            {product.brand}
+                          </Text>
+                        ) : null}
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
               </ScrollView>
             </View>
           ) : null}
@@ -799,6 +857,12 @@ const styles = StyleSheet.create({
     fontSize: typography.fontSize.caption,
     fontWeight: '700',
     color: colors.neutral[900],
+  },
+  catalogueChipPrice: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.brand[700],
+    marginTop: 2,
   },
   catalogueChipBrand: {
     fontSize: 11,

@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../core/database/prisma.service';
+import { expandSearchTerms } from '../../common/search-synonyms';
 import { CreateProductCategoryDto } from './dto/create-product-category.dto';
 import { CreateProductDto } from './dto/create-product.dto';
 import { CreateShopProductDto } from './dto/create-shop-product.dto';
@@ -74,19 +75,41 @@ export class ProductsService {
   }
 
   async searchMasterCatalogue(query: string, categoryId?: string, limit = 20) {
+    const terms = expandSearchTerms(query);
     const where: Prisma.ProductWhereInput = {};
     if (categoryId) where.categoryId = categoryId;
-    if (query) {
-      where.OR = [
-        { name: { contains: query, mode: 'insensitive' } },
-        { brand: { contains: query, mode: 'insensitive' } },
-      ];
+    if (terms.length > 0) {
+      where.OR = terms.flatMap((term) => [
+        { name: { contains: term, mode: 'insensitive' as const } },
+        { brand: { contains: term, mode: 'insensitive' as const } },
+        { description: { contains: term, mode: 'insensitive' as const } },
+        { category: { name: { contains: term, mode: 'insensitive' as const } } },
+      ]);
     }
 
     return await this.prisma.product.findMany({
       where,
       take: limit,
-      include: { category: true },
+      include: {
+        category: true,
+        shopOffers: {
+          where: {
+            isActive: true,
+            shop: { isOpen: true, isVerified: true },
+          },
+          orderBy: { price: 'asc' },
+          take: 1,
+          select: {
+            id: true,
+            shopId: true,
+            price: true,
+            mrp: true,
+            shop: {
+              select: { id: true, name: true, isOpen: true },
+            },
+          },
+        },
+      },
       orderBy: { name: 'asc' },
     });
   }
@@ -220,10 +243,14 @@ export class ProductsService {
     const productFilter: Prisma.ProductWhereInput = {};
 
     if (filters.search) {
-      productFilter.OR = [
-        { name: { contains: filters.search, mode: 'insensitive' } },
-        { brand: { contains: filters.search, mode: 'insensitive' } },
-      ];
+      const terms = expandSearchTerms(filters.search);
+      if (terms.length > 0) {
+        productFilter.OR = terms.flatMap((term) => [
+          { name: { contains: term, mode: 'insensitive' as const } },
+          { brand: { contains: term, mode: 'insensitive' as const } },
+          { description: { contains: term, mode: 'insensitive' as const } },
+        ]);
+      }
     }
 
     if (filters.categoryId) {

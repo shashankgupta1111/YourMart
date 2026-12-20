@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -34,13 +34,26 @@ export interface ShopScreenProps {
 export function ShopScreen({ route, navigation }: ShopScreenProps) {
   const shopId = route.params?.shopId ?? '';
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [inStockOnly, setInStockOnly] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const trimmed = search.trim();
+    if (!trimmed) {
+      setDebouncedSearch('');
+      return;
+    }
+    const timer = setTimeout(() => {
+      setDebouncedSearch(trimmed);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search]);
 
   useCartQuery();
 
   const productsQuery = useShopProductsQuery(shopId, {
-    search: search.trim() || undefined,
+    search: debouncedSearch || undefined,
     inStockOnly: inStockOnly || undefined,
     page: 1,
     limit: 50,

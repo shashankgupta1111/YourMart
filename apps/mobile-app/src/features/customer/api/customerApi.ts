@@ -79,6 +79,18 @@ export interface ProductCategoryRef {
   slug: string;
 }
 
+export interface MasterProductOfferRef {
+  id: string;
+  shopId: string;
+  price: number | string;
+  mrp?: number | string | null;
+  shop?: {
+    id: string;
+    name: string;
+    isOpen: boolean;
+  };
+}
+
 export interface MasterProductDto {
   id: string;
   categoryId: string;
@@ -87,6 +99,7 @@ export interface MasterProductDto {
   description?: string | null;
   baseImage?: string | null;
   category?: ProductCategoryRef | null;
+  shopOffers?: MasterProductOfferRef[];
 }
 
 export interface ProductVariantDto {
