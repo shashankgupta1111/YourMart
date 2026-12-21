@@ -18,7 +18,7 @@ Follow these security rules without exception across `apps/api`, `apps/admin-pan
 ## 3. Authentication, RBAC & Route Protection
 - **Explicit Role Guards on Every Role-Scoped Controller**: Every `/admin/*`, `/vendor/*`, and `/delivery/*` controller MUST enforce `@UseGuards(JwtAuthGuard, RolesGuard)` with explicit `@Roles(...)` (plus `ResourceOwnershipGuard` where tenant/shop ownership applies).
 - **Rate Limiting on All Public Auth Endpoints**: Every `@Public()` auth route (`send-otp`, `verify-otp`, `login`, `google`, `refresh`) MUST have an explicit `@RateLimit(...)` decorator.
-- **Admin Panel Server-Side Route Guard**: Protect all non-`/login` routes in `apps/admin-panel` with Next.js `middleware.ts` verifying the `ym_admin_access` cookie in addition to API-level `JwtAuthGuard` + `RolesGuard`.
+- **Admin Panel Server-Side Route Guard**: Protect all non-`/login` routes in `apps/admin-panel` via cookie-based `redirects()` in `apps/admin-panel/next.config.js` (checking `ym_admin_access` / `ym_admin_refresh`) in addition to API-level `JwtAuthGuard` + `RolesGuard`. Do **not** add `apps/admin-panel/src/middleware.ts` (Next.js Edge middleware is rejected by Vercel Services deployments).
 - **Secure Cookie Flags**: Admin session cookies MUST use `httpOnly: true`, `sameSite: 'lax'` (or `'strict'`), and `secure: true` in production.
 
 ## 4. Injection, Mass Assignment & Data Exposure
