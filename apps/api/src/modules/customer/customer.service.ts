@@ -3,10 +3,15 @@ import {
   NotFoundException,
   ForbiddenException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../core/database/prisma.service';
 import { expandSearchTerms } from '../../common/search-synonyms';
+import {
+  DEFAULT_SHOP_DISCOVERY_RADIUS_KM,
+  FeatureFlagsService,
+} from '../auth/feature-flags.service';
 import { NearbyShopsDto } from './dto/nearby-shops.dto';
 import { CreateAddressDto, UpdateAddressDto } from './dto/create-address.dto';
 
@@ -38,7 +43,10 @@ interface NearbyShopRawRow {
 export class CustomerService {
   private readonly logger = new Logger(CustomerService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly featureFlagsService?: FeatureFlagsService,
+  ) {}
 
   /**
    * Home discovery feed: categories, nearby shops, and recent active banners
@@ -52,10 +60,14 @@ export class CustomerService {
 
     let nearbyShops: NearbyShopResult[] = [];
     if (lat !== undefined && lng !== undefined) {
+      const discoveryConfig = this.featureFlagsService
+        ? await this.featureFlagsService.getShopDiscoveryRadiusConfig()
+        : { enabled: false, radiusKm: DEFAULT_SHOP_DISCOVERY_RADIUS_KM };
+
       nearbyShops = await this.findNearbyShops({
         lat,
         lng,
-        radiusKm: 10.0,
+        radiusKm: discoveryConfig.radiusKm,
         page: 1,
         limit: 10,
       });
@@ -68,14 +80,27 @@ export class CustomerService {
   }
 
   /**
-   * Discover nearby open, verified shops within their individual delivery radiuses
-   * using PostGIS ST_DWithin + ST_Distance backed by the GIST spatial index.
+   * Discover nearby open, verified shops using PostGIS ST_DWithin + ST_Distance
+   * backed by the GIST spatial index. Respects the Super Admin `shop_discovery_radius_km`
+   * feature flag when enabled.
    */
   async findNearbyShops(dto: NearbyShopsQuery): Promise<NearbyShopResult[]> {
     const userLat = Number(dto.lat);
     const userLng = Number(dto.lng);
-    const searchRadiusKm = Number(dto.radiusKm) || 10.0;
+    const discoveryConfig = this.featureFlagsService
+      ? await this.featureFlagsService.getShopDiscoveryRadiusConfig()
+      : { enabled: false, radiusKm: DEFAULT_SHOP_DISCOVERY_RADIUS_KM };
+    const searchRadiusKm = discoveryConfig.enabled
+      ? discoveryConfig.radiusKm
+      : Number(dto.radiusKm) || DEFAULT_SHOP_DISCOVERY_RADIUS_KM;
     const searchRadiusMeters = searchRadiusKm * 1000;
+    const shopRadiusFilter = discoveryConfig.enabled
+      ? Prisma.empty
+      : Prisma.sql`AND ST_DWithin(
+          s.location,
+          ST_SetSRID(ST_MakePoint(${userLng}::double precision, ${userLat}::double precision), 4326)::geography,
+          (s.delivery_radius_km::double precision * 1000.0)
+        )`;
     const page = Math.max(1, Math.floor(Number(dto.page) || 1));
     const limit = Math.min(50, Math.max(1, Math.floor(Number(dto.limit) || 20)));
     const offset = (page - 1) * limit;
@@ -139,11 +164,7 @@ export class CustomerService {
           ST_SetSRID(ST_MakePoint(${userLng}::double precision, ${userLat}::double precision), 4326)::geography,
           ${searchRadiusMeters}::double precision
         )
-        AND ST_DWithin(
-          s.location,
-          ST_SetSRID(ST_MakePoint(${userLng}::double precision, ${userLat}::double precision), 4326)::geography,
-          (s.delivery_radius_km::double precision * 1000.0)
-        )
+        ${shopRadiusFilter}
         ${categoryFilter}
         ${searchFilter}
       ORDER BY "distanceKm" ASC, s.id ASC

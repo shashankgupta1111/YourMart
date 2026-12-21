@@ -42,6 +42,19 @@ export interface PublicAuthConfig {
   googleClientId: string | null;
   devGoogleAuthAvailable: boolean;
   ratingsReviewsEnabled?: boolean;
+  shopDiscoveryRadiusKm?: number;
+  codEnabled?: boolean;
+  onlinePaymentsEnabled?: boolean;
+  couponsEnabled?: boolean;
+  orderCancellationEnabled?: boolean;
+  maintenanceMode?: boolean;
+  vendorSelfRegistrationEnabled?: boolean;
+  deliveryPartnerRegistrationEnabled?: boolean;
+  liveTrackingEnabled?: boolean;
+  oneTapReorderEnabled?: boolean;
+  productVariantsEnabled?: boolean;
+  autoDispatchEnabled?: boolean;
+  codFloatingCashLimitEnabled?: boolean;
 }
 
 export interface GoogleSignInInput {

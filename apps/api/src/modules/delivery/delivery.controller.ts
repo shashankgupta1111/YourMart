@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { DeliveryService } from './delivery.service';
+import { DeliveryDispatchService } from './delivery-dispatch.service';
 import {
   UpdateAvailabilityDto,
   UpdateLocationDto,
@@ -26,7 +27,10 @@ import { UserRole } from '@yourmart/shared-types';
 @Roles(UserRole.DELIVERY_PARTNER)
 @ApiBearerAuth()
 export class DeliveryController {
-  constructor(private readonly deliveryService: DeliveryService) {}
+  constructor(
+    private readonly deliveryService: DeliveryService,
+    private readonly dispatchService: DeliveryDispatchService,
+  ) {}
 
   @Post('register')
   @ApiOperation({ summary: 'Register delivery partner vehicle profile' })
@@ -53,6 +57,24 @@ export class DeliveryController {
   @ApiResponse({ status: 200, description: 'List of unassigned delivery jobs' })
   async getJobs(@CurrentUser('sub') userId: string) {
     return await this.deliveryService.getAvailableJobs(userId);
+  }
+
+  @Get('offers')
+  @ApiOperation({ summary: 'List active timed auto-dispatch offers for the current rider' })
+  @ApiResponse({ status: 200, description: 'List of pending timed delivery offers' })
+  async getPendingOffers(@CurrentUser('sub') userId: string) {
+    return await this.dispatchService.getPendingOffers(userId);
+  }
+
+  @Post('jobs/:id/reject')
+  @ApiOperation({ summary: 'Decline a timed delivery offer and immediately cascade to next rider' })
+  @ApiResponse({ status: 200, description: 'Offer rejected and cascaded' })
+  async rejectOffer(
+    @Param('id') deliveryId: string,
+    @CurrentUser('sub') userId: string,
+    @Body('reason') reason?: string,
+  ) {
+    return await this.dispatchService.rejectOffer(userId, deliveryId, reason);
   }
 
   @Get('active')

@@ -1,5 +1,7 @@
+import { NativeModules } from 'react-native';
 import {
   buildTileGrid,
+  detectCurrentLocation,
   latLngToWorldPixel,
   panCoordinateByPixels,
   parseNominatimAddress,
@@ -7,6 +9,10 @@ import {
 } from '../../src/services/geocoding';
 
 describe('Map Address Picker geocoding & tile math', () => {
+  afterEach(() => {
+    delete (NativeModules as Record<string, unknown>).DeviceLocation;
+  });
+
   it('round-trips Web Mercator coordinates accurately', () => {
     const start = { latitude: 12.971599, longitude: 77.594566 };
     const pixel = latLngToWorldPixel(start.latitude, start.longitude, 16);
@@ -30,11 +36,12 @@ describe('Map Address Picker geocoding & tile math', () => {
     expect(pannedNorth.longitude).toBeCloseTo(center.longitude, 5);
   });
 
-  it('builds a valid keyless street map tile grid around the center', () => {
+  it('builds a valid keyless street map tile grid with stable tile keys', () => {
     const tiles = buildTileGrid({ latitude: 12.9716, longitude: 77.5946 }, 16, 390, 520, 1);
 
     expect(tiles).toHaveLength(9);
     for (const tile of tiles) {
+      expect(tile.key).toMatch(/^16-\d+-\d+$/);
       expect(tile.url).toMatch(
         /^https:\/\/server\.arcgisonline\.com\/ArcGIS\/rest\/services\/World_Street_Map\/MapServer\/tile\/16\/\d+\/\d+$/,
       );
@@ -67,5 +74,47 @@ describe('Map Address Picker geocoding & tile math', () => {
     expect(parsed.city).toBe('Bengaluru');
     expect(parsed.state).toBe('Karnataka');
     expect(parsed.postalCode).toBe('560038');
+  });
+
+  it('preserves the exact pinned coordinate during reverse geocoding instead of Nominatim centroid', () => {
+    const pinned = { latitude: 28.459512, longitude: 77.026634 };
+    const parsed = parseNominatimAddress(
+      {
+        lat: '28.461900',
+        lon: '77.031200',
+        display_name: 'DLF Cyber City, Gurugram, Haryana, 122002, India',
+        address: {
+          suburb: 'DLF Cyber City',
+          city: 'Gurugram',
+          state: 'Haryana',
+          postcode: '122002',
+        },
+      },
+      pinned,
+      { preserveCoordinate: true },
+    );
+
+    expect(parsed.latitude).toBe(pinned.latitude);
+    expect(parsed.longitude).toBe(pinned.longitude);
+    expect(parsed.city).toBe('Gurugram');
+  });
+
+  it('uses native DeviceLocation GPS bridge when available', async () => {
+    (NativeModules as Record<string, unknown>).DeviceLocation = {
+      getCurrentPosition: jest.fn(async () => ({
+        latitude: 28.4951234,
+        longitude: 77.0891234,
+        accuracy: 12,
+      })),
+    };
+
+    const detected = await detectCurrentLocation();
+    expect(detected).toEqual({
+      source: 'gps',
+      coordinate: {
+        latitude: 28.495123,
+        longitude: 77.089123,
+      },
+    });
   });
 });

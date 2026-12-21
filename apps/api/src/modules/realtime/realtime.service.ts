@@ -19,6 +19,8 @@ export const REALTIME_EVENTS = {
   ORDER_STATUS_CHANGED: 'order:status_changed',
   PAYMENT_STATUS_CHANGED: 'payment:status_changed',
   DELIVERY_JOB_AVAILABLE: 'delivery:job_available',
+  DELIVERY_OFFER_RECEIVED: 'delivery:offer_received',
+  DELIVERY_OFFER_EXPIRED: 'delivery:offer_expired',
   DELIVERY_ASSIGNED: 'delivery:assigned',
   DELIVERY_LOCATION_UPDATED: 'delivery:location_updated',
   INVENTORY_LOW_STOCK: 'inventory:low_stock',
@@ -79,7 +81,23 @@ export interface DeliveryLocationUpdatedEventPayload {
   latitude: number;
   longitude: number;
   heading?: number | null;
+  distanceRemainingKm?: number | null;
+  etaMinutes?: number | null;
   recordedAt?: string;
+}
+
+export interface DeliveryOfferEventPayload {
+  assignmentId: string;
+  deliveryId: string;
+  orderId: string;
+  orderNumber: string;
+  shopName: string;
+  shopStreet: string;
+  dropArea: string;
+  distanceToShopKm: number;
+  estimatedPayout: number;
+  itemCount: number;
+  expiresAt: string;
 }
 
 export interface InventoryLowStockEventPayload {

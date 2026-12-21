@@ -72,7 +72,7 @@ export function parseCorsOrigins(
   }
 
   const nonWildcard = parsed.filter((origin) => origin !== '*');
-  return nonWildcard.length > 0 ? nonWildcard : DEFAULT_DEV_CORS_ORIGINS;
+  return Array.from(new Set([...DEFAULT_DEV_CORS_ORIGINS, ...nonWildcard]));
 }
 
 async function createApp(): Promise<NestExpressApplication> {

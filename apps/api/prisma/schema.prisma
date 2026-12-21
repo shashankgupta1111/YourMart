@@ -90,6 +90,24 @@ enum SubscriptionStatus {
   CANCELLED
 }
 
+enum PayoutRecipientType {
+  VENDOR
+  DELIVERY_PARTNER
+}
+
+enum PayoutStatus {
+  PENDING
+  PROCESSING
+  PAID
+  FAILED
+}
+
+enum CodLedgerEntryType {
+  COLLECTED
+  DEPOSITED
+  ADJUSTMENT
+}
+
 // -----------------------------------------------------------------------------
 // 2. Users & Authentication
 // -----------------------------------------------------------------------------
@@ -117,8 +135,9 @@ model User {
   deliveryPartnerReviews DeliveryPartnerReview[]
   refreshTokens          RefreshToken[]
   deviceTokens    DeviceToken[]
-  notifications   Notification[]
-  auditLogs       AuditLog[]     @relation("ActorAuditLogs")
+  notifications     Notification[]
+  auditLogs         AuditLog[]          @relation("ActorAuditLogs")
+  couponRedemptions CouponRedemption[]
 
   @@unique([phone, role], map: "users_phone_role_key")
   @@unique([email, role], map: "users_email_role_key")
@@ -263,15 +282,17 @@ model Vendor {
   gstin              String?            @db.VarChar(30)
   pan                String?            @db.VarChar(20)
   verificationStatus VerificationStatus @default(PENDING) @map("verification_status")
-  rejectionReason    String?            @map("rejection_reason") @db.Text
-  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz
+  rejectionReason       String?               @map("rejection_reason") @db.Text
+  commissionRatePercent Decimal               @default(10.00) @map("commission_rate_percent") @db.Decimal(5, 2)
+  createdAt             DateTime              @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt             DateTime              @updatedAt @map("updated_at") @db.Timestamptz
 
-  user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
-  documents          VendorDocument[]
-  shops              Shop[]
-  subscriptions      Subscription[]
-  deliveryStaff      VendorDeliveryStaff[]
+  user                  User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  documents             VendorDocument[]
+  shops                 Shop[]
+  subscriptions         Subscription[]
+  deliveryStaff         VendorDeliveryStaff[]
+  payoutEntries         PayoutLedgerEntry[]
 
   @@map("vendors")
 }
@@ -451,6 +472,8 @@ model ProductVariant {
   attributes    Json        // e.g. { "size": "1kg", "flavour": "Vanilla" }
   price         Decimal     @db.Decimal(12, 2)
   shopProduct   ShopProduct @relation(fields: [shopProductId], references: [id], onDelete: Cascade)
+  cartItems     CartItem[]
+  orderItems    OrderItem[]
 
   @@map("product_variants")
 }
@@ -485,14 +508,16 @@ model Cart {
 }
 
 model CartItem {
-  id            String      @id @default(uuid()) @db.Uuid
-  cartId        String      @map("cart_id") @db.Uuid
-  shopProductId String      @map("shop_product_id") @db.Uuid
-  quantity      Int         @default(1)
-  cart          Cart        @relation(fields: [cartId], references: [id], onDelete: Cascade)
-  shopProduct   ShopProduct @relation(fields: [shopProductId], references: [id], onDelete: Cascade)
+  id            String          @id @default(uuid()) @db.Uuid
+  cartId        String          @map("cart_id") @db.Uuid
+  shopProductId String          @map("shop_product_id") @db.Uuid
+  variantId     String?         @map("variant_id") @db.Uuid
+  quantity      Int             @default(1)
+  cart          Cart            @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  shopProduct   ShopProduct     @relation(fields: [shopProductId], references: [id], onDelete: Cascade)
+  variant       ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
 
-  @@unique([cartId, shopProductId])
+  @@index([cartId, shopProductId, variantId])
   @@map("cart_items")
 }
 
@@ -528,6 +553,9 @@ model Order {
   review                Review?
   itemReviews           ItemReview[]
   deliveryPartnerReview DeliveryPartnerReview?
+  couponRedemption      CouponRedemption?
+  payoutEntries         PayoutLedgerEntry[]
+  codLedgerEntries      DeliveryCodLedger[]
 
   @@index([userId])
   @@index([shopId])
@@ -536,16 +564,19 @@ model Order {
 }
 
 model OrderItem {
-  id            String      @id @default(uuid()) @db.Uuid
-  orderId       String      @map("order_id") @db.Uuid
-  shopProductId String      @map("shop_product_id") @db.Uuid
-  productName   String      @map("product_name") @db.VarChar(255)
-  unitPrice     Decimal     @map("unit_price") @db.Decimal(12, 2)
-  quantity      Int         @default(1)
-  totalPrice    Decimal     @map("total_price") @db.Decimal(12, 2)
+  id            String          @id @default(uuid()) @db.Uuid
+  orderId       String          @map("order_id") @db.Uuid
+  shopProductId String          @map("shop_product_id") @db.Uuid
+  variantId     String?         @map("variant_id") @db.Uuid
+  variantName   String?         @map("variant_name") @db.VarChar(100)
+  productName   String          @map("product_name") @db.VarChar(255)
+  unitPrice     Decimal         @map("unit_price") @db.Decimal(12, 2)
+  quantity      Int             @default(1)
+  totalPrice    Decimal         @map("total_price") @db.Decimal(12, 2)
 
-  order         Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  shopProduct   ShopProduct @relation(fields: [shopProductId], references: [id], onDelete: Restrict)
+  order         Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  shopProduct   ShopProduct     @relation(fields: [shopProductId], references: [id], onDelete: Restrict)
+  variant       ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
   itemReview    ItemReview?
 
   @@index([orderId])
@@ -622,11 +653,15 @@ model DeliveryPartner {
   currentLng     Decimal?             @map("current_lng") @db.Decimal(11, 8)
   location       Unsupported("geography(Point, 4326)")?
   lastLocationAt DateTime?               @map("last_location_at") @db.Timestamptz
-  averageRating  Decimal                 @default(0.00) @map("average_rating") @db.Decimal(3, 2)
-  ratingCount    Int                     @default(0) @map("rating_count")
-  user           User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  assignments    DeliveryAssignment[]
-  reviews        DeliveryPartnerReview[]
+  averageRating       Decimal                 @default(0.00) @map("average_rating") @db.Decimal(3, 2)
+  ratingCount         Int                     @default(0) @map("rating_count")
+  floatingCashBalance Decimal                 @default(0.00) @map("floating_cash_balance") @db.Decimal(12, 2)
+  floatingCashLimit   Decimal                 @default(2500.00) @map("floating_cash_limit") @db.Decimal(12, 2)
+  user                User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assignments         DeliveryAssignment[]
+  reviews             DeliveryPartnerReview[]
+  payoutEntries       PayoutLedgerEntry[]
+  codCashEntries      DeliveryCodLedger[]
 
   @@index([location], type: Gist, map: "delivery_partners_location_gix")
   @@map("delivery_partners")
@@ -666,15 +701,20 @@ model Delivery {
 }
 
 model DeliveryAssignment {
-  id        String          @id @default(uuid()) @db.Uuid
-  deliveryId String         @map("delivery_id") @db.Uuid
-  partnerId String          @map("partner_id") @db.Uuid
-  status    String          @default("OFFERED") @db.VarChar(50) // 'OFFERED', 'ACCEPTED', 'REJECTED'
-  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  id              String          @id @default(uuid()) @db.Uuid
+  deliveryId      String          @map("delivery_id") @db.Uuid
+  partnerId       String          @map("partner_id") @db.Uuid
+  status          String          @default("OFFERED") @db.VarChar(50) // 'OFFERED', 'ACCEPTED', 'REJECTED', 'EXPIRED'
+  expiresAt       DateTime?       @map("expires_at") @db.Timestamptz
+  respondedAt     DateTime?       @map("responded_at") @db.Timestamptz
+  rejectionReason String?         @map("rejection_reason") @db.VarChar(255)
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz
 
-  delivery  Delivery        @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
-  partner   DeliveryPartner @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  delivery        Delivery        @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  partner         DeliveryPartner @relation(fields: [partnerId], references: [id], onDelete: Cascade)
 
+  @@index([deliveryId, status])
+  @@index([partnerId, status])
   @@map("delivery_assignments")
 }
 
@@ -757,17 +797,83 @@ model SubscriptionInvoice {
 // 11. Marketing, Reviews & Platform Governance
 // -----------------------------------------------------------------------------
 model Coupon {
-  id            String   @id @default(uuid()) @db.Uuid
-  code          String   @unique @db.VarChar(50)
-  discountType  String   @map("discount_type") @db.VarChar(20) // 'PERCENTAGE', 'FIXED'
-  discountValue Decimal  @map("discount_value") @db.Decimal(12, 2)
-  minOrderValue Decimal  @default(0.00) @map("min_order_value") @db.Decimal(12, 2)
-  maxDiscount   Decimal? @map("max_discount") @db.Decimal(12, 2)
-  validFrom     DateTime @map("valid_from") @db.Timestamptz
-  validUntil    DateTime @map("valid_until") @db.Timestamptz
-  isActive      Boolean  @default(true) @map("is_active")
+  id             String             @id @default(uuid()) @db.Uuid
+  code           String             @unique @db.VarChar(50)
+  description    String?            @db.VarChar(255)
+  discountType   String             @map("discount_type") @db.VarChar(20) // 'PERCENTAGE', 'FIXED'
+  discountValue  Decimal            @map("discount_value") @db.Decimal(12, 2)
+  minOrderValue  Decimal            @default(0.00) @map("min_order_value") @db.Decimal(12, 2)
+  maxDiscount    Decimal?           @map("max_discount") @db.Decimal(12, 2)
+  maxUsesPerUser Int?               @map("max_uses_per_user")
+  totalMaxUses   Int?               @map("total_max_uses")
+  firstOrderOnly Boolean            @default(false) @map("first_order_only")
+  shopId         String?            @map("shop_id") @db.Uuid
+  validFrom      DateTime           @map("valid_from") @db.Timestamptz
+  validUntil     DateTime           @map("valid_until") @db.Timestamptz
+  isActive       Boolean            @default(true) @map("is_active")
+  redemptions    CouponRedemption[]
 
   @@map("coupons")
+}
+
+model CouponRedemption {
+  id             String   @id @default(uuid()) @db.Uuid
+  couponId       String   @map("coupon_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  orderId        String   @unique @map("order_id") @db.Uuid
+  discountAmount Decimal  @map("discount_amount") @db.Decimal(12, 2)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  coupon         Coupon   @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order          Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([couponId, userId])
+  @@map("coupon_redemptions")
+}
+
+model PayoutLedgerEntry {
+  id               String              @id @default(uuid()) @db.Uuid
+  recipientType    PayoutRecipientType @map("recipient_type")
+  vendorId         String?             @map("vendor_id") @db.Uuid
+  partnerId        String?             @map("partner_id") @db.Uuid
+  orderId          String              @map("order_id") @db.Uuid
+  grossAmount      Decimal             @map("gross_amount") @db.Decimal(12, 2)
+  commissionAmount Decimal             @default(0.00) @map("commission_amount") @db.Decimal(12, 2)
+  taxWithheld      Decimal             @default(0.00) @map("tax_withheld") @db.Decimal(12, 2)
+  netPayout        Decimal             @map("net_payout") @db.Decimal(12, 2)
+  status           PayoutStatus        @default(PENDING)
+  settlementRef    String?             @map("settlement_ref") @db.VarChar(100)
+  settledAt        DateTime?           @map("settled_at") @db.Timestamptz
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime            @updatedAt @map("updated_at") @db.Timestamptz
+
+  vendor           Vendor?             @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  partner          DeliveryPartner?    @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  order            Order               @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@unique([recipientType, orderId])
+  @@index([vendorId, status])
+  @@index([partnerId, status])
+  @@map("payout_ledger_entries")
+}
+
+model DeliveryCodLedger {
+  id           String             @id @default(uuid()) @db.Uuid
+  partnerId    String             @map("partner_id") @db.Uuid
+  orderId      String?            @map("order_id") @db.Uuid
+  entryType    CodLedgerEntryType @map("entry_type")
+  amount       Decimal            @db.Decimal(12, 2)
+  balanceAfter Decimal            @map("balance_after") @db.Decimal(12, 2)
+  reference    String?            @db.VarChar(150)
+  notes        String?            @db.VarChar(255)
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz
+
+  partner      DeliveryPartner    @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  order        Order?             @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([partnerId, createdAt])
+  @@map("delivery_cod_ledger")
 }
 
 model Review {
@@ -856,6 +962,7 @@ model FeatureFlag {
   name        String   @db.VarChar(150)
   description String?  @db.Text
   enabled     Boolean  @default(false)
+  value       String?  @db.VarChar(255)
   updatedById String?  @map("updated_by_id") @db.Uuid
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz

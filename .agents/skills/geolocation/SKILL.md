@@ -74,6 +74,14 @@ export function calculateHaversineDistanceKm(
 ```
 
 ## 4. Google Maps Platform Integration Standards
-1. **Reverse Geocoding**: When a user drags the map pin, call Google Reverse Geocoding API with debouncing (400ms) to resolve street, landmark, area, and city.
+1. **Reverse Geocoding**: When a user drags the map pin, call Reverse Geocoding with debouncing (400ms) to resolve street, landmark, area, and city — always preserving the user's exact pinned `(latitude, longitude)` (`preserveCoordinate: true`) instead of snapping to the geocoder's polygon centroid.
 2. **Restricted API Keys**: Restrict client-side Google Maps API keys to application bundle IDs (`com.yourmart.customer`, `com.yourmart.vendor`, `com.yourmart.delivery`) and SHA-1 certificate fingerprints.
-3. **Backend Geocoding Cache**: Cache reverse-geocoded coordinates in Redis to save Google Maps API quota.
+3. **Backend Geocoding Cache**: Cache reverse-geocoded coordinates in Redis to save API quota.
+
+## 5. React Native 0.74 Native GPS & Map Picker Standards
+1. **Native `DeviceLocation` Bridge**: React Native 0.74 does not ship `navigator.geolocation`. Use `NativeModules.DeviceLocation.getCurrentPosition(timeoutMs)` backed by `DeviceLocationModule.kt` (Android `LocationManager` Fused/GPS/Network) and `DeviceLocationModule.m` (iOS `CoreLocation`), requesting both `ACCESS_FINE_LOCATION` and `ACCESS_COARSE_LOCATION` on Android.
+2. **Exact Pin Alignment & Stable Tiles**:
+   - Anchor the map pin's ground tip/shadow at exact `(50%, 50%)` of the map viewport so the pin matches `buildTileGrid()` center coordinates.
+   - Use stable tile keys (`${z}-${x}-${y}`) and `fadeDuration={0}` to avoid re-fetching or flashing tiles while panning.
+   - Keep `PanResponder` on a dedicated gesture layer behind floating search/zoom controls, and memoize `initialCoordinate` in parent screens so re-renders never reset the map.
+3. **Super Admin Discovery Radius**: `CustomerService` reads `shop_discovery_radius_km` (`0.5–20,000 km`, default `10 km`) from `FeatureFlagsService` to control shop visibility radius dynamically.

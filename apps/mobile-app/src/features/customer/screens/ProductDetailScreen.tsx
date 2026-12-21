@@ -26,7 +26,7 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
 
   const productQuery = useProductDetailQuery(productId);
-  const { ratingsReviewsEnabled } = useFeatureFlags(UserRole.CUSTOMER);
+  const { ratingsReviewsEnabled, productVariantsEnabled } = useFeatureFlags(UserRole.CUSTOMER);
   const productReviewsQuery = useProductReviewsQuery(productId, 1, 5, ratingsReviewsEnabled);
   const addLocalItem = useCustomerCartStore((state) => state.addLocalItem);
   const pendingConflict = useCustomerCartStore((state) => state.pendingConflict);
@@ -59,7 +59,7 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
     );
   }
 
-  const variants = item.variants ?? [];
+  const variants = productVariantsEnabled ? (item.variants ?? []) : [];
   const activeVariant = variants.find((v) => v.id === selectedVariantId) ?? variants[0] ?? null;
   const displayPrice = activeVariant ? Number(activeVariant.price) : Number(item.price);
   const mrp = item.mrp ? Number(item.mrp) : null;
@@ -80,6 +80,8 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
       },
       item: {
         shopProductId: item.id,
+        variantId: activeVariant?.id ?? null,
+        variantName: activeVariant?.name ?? null,
         productName: item.product.name,
         brand: item.product.brand ?? null,
         image: item.product.baseImage ?? null,

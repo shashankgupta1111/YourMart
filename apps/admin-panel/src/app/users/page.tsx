@@ -1,9 +1,21 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { Search, Ban, CheckCircle, RefreshCw } from 'lucide-react';
+import React, { useCallback, useState } from 'react';
+import { Search, Ban, CheckCircle } from 'lucide-react';
 import { fetchWithAuth } from '../../lib/api';
-import { ErrorBanner } from '../../components/page-feedback';
+import {
+  buildQueryString,
+  extractErrorMessage,
+  extractListItems,
+  useAdminQuery,
+} from '../../lib/helpers';
+import {
+  DataTableCard,
+  ErrorBanner,
+  PageHeader,
+  RefreshButton,
+  useToast,
+} from '../../components';
 
 interface UserItem {
   id: string;
@@ -16,34 +28,24 @@ interface UserItem {
 }
 
 export default function UsersAdminPage() {
-  const [users, setUsers] = useState<UserItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
-  const loadUsers = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const params = new URLSearchParams();
-      if (search.trim()) params.set('search', search.trim());
-      if (roleFilter) params.set('role', roleFilter);
-      const queryStr = params.toString();
-      const url = queryStr ? `/admin/users?${queryStr}` : '/admin/users';
-      const res = await fetchWithAuth<{ items: UserItem[] }>(url);
-      setUsers(res.items ?? []);
-    } catch (err) {
-      setError((err as Error).message || 'Failed to load users.');
-    } finally {
-      setLoading(false);
-    }
+  const fetchUsers = useCallback(async () => {
+    const res = await fetchWithAuth<{ items: UserItem[] }>(
+      `/admin/users${buildQueryString({ search, role: roleFilter })}`,
+    );
+    return extractListItems(res);
   }, [search, roleFilter]);
 
-  useEffect(() => {
-    void loadUsers();
-  }, [loadUsers]);
+  const {
+    data: users,
+    loading,
+    error,
+    reload: loadUsers,
+  } = useAdminQuery(fetchUsers, [], 'Failed to load users.');
 
   async function toggleStatus(userId: string, currentStatus: boolean) {
     const nextStatus = !currentStatus;
@@ -58,65 +60,56 @@ export default function UsersAdminPage() {
         method: 'PUT',
         body: JSON.stringify({ isActive: nextStatus }),
       });
+      toast.success(`User account ${nextStatus ? 'activated' : 'suspended'}.`);
       await loadUsers();
     } catch (err) {
-      alert(`Error updating user status: ${(err as Error).message}`);
+      toast.error(
+        `Error updating user status: ${extractErrorMessage(err, 'Unable to update user status.')}`,
+      );
     } finally {
       setTogglingId(null);
     }
   }
 
   return (
-    <div className="p-8 max-w-7xl mx-auto w-full space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Platform Users &amp; Access Governance
-          </h1>
-          <p className="text-sm text-slate-500">
-            Manage customer accounts, vendor access credentials, and delivery partners.
-          </p>
-        </div>
+    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6">
+      <PageHeader
+        title="Platform Users & Access Governance"
+        description="Manage customer accounts, vendor access credentials, and delivery partners."
+        actions={
+          <>
+            <div className="relative w-full sm:w-auto">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+              <input
+                type="text"
+                placeholder="Search name, phone, email..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full sm:w-56 pl-9 pr-3 py-1.5 text-sm bg-white border border-slate-300 rounded-lg shadow-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-brand-500"
+              />
+            </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-            <input
-              type="text"
-              placeholder="Search name, phone, email..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-9 pr-3 py-1.5 text-sm bg-white border border-slate-300 rounded-lg shadow-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-brand-500"
-            />
-          </div>
+            <select
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value)}
+              className="px-3 py-1.5 text-sm bg-white border border-slate-300 rounded-lg shadow-xs text-slate-700 font-medium"
+            >
+              <option value="">All Roles</option>
+              <option value="CUSTOMER">CUSTOMER</option>
+              <option value="VENDOR">VENDOR</option>
+              <option value="DELIVERY_PARTNER">DELIVERY_PARTNER</option>
+              <option value="ADMIN">ADMIN</option>
+            </select>
 
-          <select
-            value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value)}
-            className="px-3 py-1.5 text-sm bg-white border border-slate-300 rounded-lg shadow-xs text-slate-700 font-medium"
-          >
-            <option value="">All Roles</option>
-            <option value="CUSTOMER">CUSTOMER</option>
-            <option value="VENDOR">VENDOR</option>
-            <option value="DELIVERY_PARTNER">DELIVERY_PARTNER</option>
-            <option value="ADMIN">ADMIN</option>
-          </select>
-
-          <button
-            type="button"
-            onClick={loadUsers}
-            disabled={loading}
-            className="flex items-center gap-2 px-3 py-2 text-sm font-medium bg-white border border-slate-300 rounded-lg hover:bg-slate-50 text-slate-700 shadow-xs disabled:opacity-50"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
-          </button>
-        </div>
-      </div>
+            <RefreshButton loading={loading} onClick={loadUsers} />
+          </>
+        }
+      />
 
       {error && <ErrorBanner message={error} onRetry={loadUsers} />}
 
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-        <table className="w-full text-left text-sm text-slate-600">
+      <DataTableCard>
+        <table className="w-full min-w-[700px] text-left text-sm text-slate-600">
           <thead className="bg-slate-50/70 border-b border-slate-200 text-xs uppercase font-semibold text-slate-500">
             <tr>
               <th className="px-6 py-4">User</th>
@@ -202,7 +195,7 @@ export default function UsersAdminPage() {
             )}
           </tbody>
         </table>
-      </div>
+      </DataTableCard>
     </div>
   );
 }

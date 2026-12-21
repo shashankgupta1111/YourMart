@@ -82,11 +82,16 @@ export const PanResponder = {
 export const PermissionsAndroid = {
   PERMISSIONS: {
     ACCESS_FINE_LOCATION: 'android.permission.ACCESS_FINE_LOCATION',
+    ACCESS_COARSE_LOCATION: 'android.permission.ACCESS_COARSE_LOCATION',
   },
   RESULTS: {
     GRANTED: 'granted',
   },
   request: jest.fn(async () => 'granted'),
+  requestMultiple: jest.fn(async () => ({
+    'android.permission.ACCESS_FINE_LOCATION': 'granted',
+    'android.permission.ACCESS_COARSE_LOCATION': 'granted',
+  })),
 };
 
 export const AppState = {

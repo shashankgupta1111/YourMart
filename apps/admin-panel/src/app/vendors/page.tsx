@@ -1,9 +1,26 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle, XCircle, FileText, RefreshCw, Plus, X } from 'lucide-react';
+import React, { useCallback, useState } from 'react';
+import { CheckCircle, XCircle, FileText, Plus, X } from 'lucide-react';
+import {
+  sanitizeIndianPhoneInput,
+  validateIndianPhoneInput,
+} from '@yourmart/shared-utils';
 import { fetchWithAuth } from '../../lib/api';
-import { ErrorBanner } from '../../components/page-feedback';
+import {
+  buildQueryString,
+  extractErrorMessage,
+  extractListItems,
+  sanitizeExternalUrl,
+  useAdminQuery,
+} from '../../lib/helpers';
+import {
+  DataTableCard,
+  ErrorBanner,
+  PageHeader,
+  RefreshButton,
+  useToast,
+} from '../../components';
 
 interface VendorDocument {
   id: string;
@@ -43,9 +60,7 @@ interface VendorsListResponse {
 }
 
 export default function VendorsAdminPage() {
-  const [vendors, setVendors] = useState<VendorItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [actionInProgress, setActionInProgress] = useState<string | null>(null);
   const [loadedDocs, setLoadedDocs] = useState<Record<string, VendorDocument[]>>({});
@@ -61,26 +76,19 @@ export default function VendorsAdminPage() {
     pan: '',
   });
 
-  const loadVendors = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const endpoint = statusFilter
-        ? `/admin/vendors?status=${encodeURIComponent(statusFilter)}`
-        : '/admin/vendors';
-      const res = await fetchWithAuth<VendorsListResponse | VendorItem[]>(endpoint);
-      const list = Array.isArray(res) ? res : res.items ?? [];
-      setVendors(list);
-    } catch (err) {
-      setError((err as Error).message || 'Failed to load vendors.');
-    } finally {
-      setLoading(false);
-    }
+  const fetchVendors = useCallback(async () => {
+    const res = await fetchWithAuth<VendorsListResponse | VendorItem[]>(
+      `/admin/vendors${buildQueryString({ status: statusFilter })}`,
+    );
+    return extractListItems(res);
   }, [statusFilter]);
 
-  useEffect(() => {
-    void loadVendors();
-  }, [loadVendors]);
+  const {
+    data: vendors,
+    loading,
+    error,
+    reload: loadVendors,
+  } = useAdminQuery(fetchVendors, [], 'Failed to load vendors.');
 
   async function handleInspectDocuments(vendorId: string) {
     try {
@@ -90,7 +98,7 @@ export default function VendorsAdminPage() {
         [vendorId]: detail.documents ?? [],
       }));
     } catch (err) {
-      alert(`Failed to load documents: ${(err as Error).message}`);
+      toast.error(`Failed to load documents: ${extractErrorMessage(err, 'Unable to load documents.')}`);
     }
   }
 
@@ -105,9 +113,10 @@ export default function VendorsAdminPage() {
     setActionInProgress(vendorId);
     try {
       await fetchWithAuth(`/admin/vendors/${vendorId}/approve`, { method: 'POST' });
+      toast.success('Vendor approved successfully.');
       await loadVendors();
     } catch (err) {
-      alert(`Approval error: ${(err as Error).message}`);
+      toast.error(`Approval error: ${extractErrorMessage(err, 'Unable to approve vendor.')}`);
     } finally {
       setActionInProgress(null);
     }
@@ -123,9 +132,10 @@ export default function VendorsAdminPage() {
         method: 'POST',
         body: JSON.stringify({ reason: reason.trim() }),
       });
+      toast.info('Vendor application rejected.');
       await loadVendors();
     } catch (err) {
-      alert(`Rejection error: ${(err as Error).message}`);
+      toast.error(`Rejection error: ${extractErrorMessage(err, 'Unable to reject vendor.')}`);
     } finally {
       setActionInProgress(null);
     }
@@ -134,6 +144,14 @@ export default function VendorsAdminPage() {
   async function handleCreateVendor(e: React.FormEvent) {
     e.preventDefault();
     setCreateError(null);
+    const phoneValidation = validateIndianPhoneInput(formState.phone, { live: false });
+    if (!phoneValidation.isValid) {
+      setCreateError(
+        phoneValidation.error ?? 'Please enter a valid 10-digit Indian mobile number starting with 6-9.',
+      );
+      return;
+    }
+    const cleanedPhone = phoneValidation.normalized;
     setCreating(true);
     try {
       await fetchWithAuth('/admin/vendors', {
@@ -141,13 +159,14 @@ export default function VendorsAdminPage() {
         body: JSON.stringify({
           businessName: formState.businessName.trim(),
           ownerName: formState.ownerName.trim(),
-          phone: formState.phone.trim(),
+          phone: cleanedPhone,
           ...(formState.email.trim() ? { email: formState.email.trim() } : {}),
           ...(formState.gstin.trim() ? { gstin: formState.gstin.trim() } : {}),
           ...(formState.pan.trim() ? { pan: formState.pan.trim() } : {}),
         }),
       });
       setShowAddModal(false);
+      toast.success('Vendor partner onboarded and approved.');
       setFormState({
         businessName: '',
         ownerName: '',
@@ -158,59 +177,48 @@ export default function VendorsAdminPage() {
       });
       await loadVendors();
     } catch (err) {
-      setCreateError((err as Error).message || 'Failed to add vendor partner.');
+      setCreateError(extractErrorMessage(err, 'Failed to add vendor partner.'));
     } finally {
       setCreating(false);
     }
   }
 
   return (
-    <div className="p-8 max-w-7xl mx-auto w-full space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Vendor Onboarding &amp; KYC Reviews
-          </h1>
-          <p className="text-sm text-slate-500">
-            Review business registration documents, GSTIN compliance, and grant shop authorization.
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg shadow-xs text-slate-700 font-medium"
-          >
-            <option value="">All Statuses</option>
-            <option value="PENDING">PENDING</option>
-            <option value="APPROVED">APPROVED</option>
-            <option value="REJECTED">REJECTED</option>
-          </select>
-          <button
-            type="button"
-            onClick={loadVendors}
-            disabled={loading}
-            className="flex items-center gap-2 px-3 py-2 text-sm font-medium bg-white border border-slate-300 rounded-lg hover:bg-slate-50 text-slate-700 shadow-xs disabled:opacity-50"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setCreateError(null);
-              setShowAddModal(true);
-            }}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-semibold bg-brand-600 text-white rounded-lg hover:bg-brand-700 shadow-xs transition-colors"
-          >
-            <Plus className="w-4 h-4" /> Add Vendor
-          </button>
-        </div>
-      </div>
+    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6">
+      <PageHeader
+        title="Vendor Onboarding & KYC Reviews"
+        description="Review business registration documents, GSTIN compliance, and grant shop authorization."
+        actions={
+          <>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg shadow-xs text-slate-700 font-medium"
+            >
+              <option value="">All Statuses</option>
+              <option value="PENDING">PENDING</option>
+              <option value="APPROVED">APPROVED</option>
+              <option value="REJECTED">REJECTED</option>
+            </select>
+            <RefreshButton loading={loading} onClick={loadVendors} />
+            <button
+              type="button"
+              onClick={() => {
+                setCreateError(null);
+                setShowAddModal(true);
+              }}
+              className="flex items-center gap-2 px-4 py-2 text-sm font-semibold bg-brand-600 text-white rounded-lg hover:bg-brand-700 shadow-xs transition-colors"
+            >
+              <Plus className="w-4 h-4" /> Add Vendor
+            </button>
+          </>
+        }
+      />
 
       {error && <ErrorBanner message={error} onRetry={loadVendors} />}
 
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-        <table className="w-full text-left text-sm text-slate-600">
+      <DataTableCard>
+        <table className="w-full min-w-[780px] text-left text-sm text-slate-600">
           <thead className="bg-slate-50/70 border-b border-slate-200 text-xs uppercase font-semibold text-slate-500">
             <tr>
               <th className="px-6 py-4">Business / Owner</th>
@@ -271,17 +279,30 @@ export default function VendorsAdminPage() {
                     <td className="px-6 py-4">
                       {docs && docs.length > 0 ? (
                         <div className="flex flex-wrap items-center gap-2">
-                          {docs.map((d) => (
-                            <a
-                              key={d.id}
-                              href={d.fileUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1 text-xs text-blue-600 hover:underline"
-                            >
-                              <FileText className="w-3.5 h-3.5" /> {d.documentType}
-                            </a>
-                          ))}
+                          {docs.map((d) => {
+                            const safeHref = sanitizeExternalUrl(d.fileUrl);
+                            if (!safeHref) {
+                              return (
+                                <span
+                                  key={d.id}
+                                  className="inline-flex items-center gap-1 text-xs text-slate-400"
+                                >
+                                  <FileText className="w-3.5 h-3.5" /> {d.documentType}
+                                </span>
+                              );
+                            }
+                            return (
+                              <a
+                                key={d.id}
+                                href={safeHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-xs text-blue-600 hover:underline"
+                              >
+                                <FileText className="w-3.5 h-3.5" /> {d.documentType}
+                              </a>
+                            );
+                          })}
                         </div>
                       ) : docCount > 0 ? (
                         <button
@@ -324,11 +345,11 @@ export default function VendorsAdminPage() {
             )}
           </tbody>
         </table>
-      </div>
+      </DataTableCard>
       {showAddModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-white shadow-xl border border-slate-200 overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+          <div className="w-full max-w-lg max-h-[90vh] flex flex-col rounded-2xl bg-white shadow-xl border border-slate-200 overflow-hidden">
+            <div className="px-5 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
               <div>
                 <h2 className="text-lg font-bold text-slate-900">Add Vendor Partner</h2>
                 <p className="text-xs text-slate-500">
@@ -344,7 +365,7 @@ export default function VendorsAdminPage() {
               </button>
             </div>
 
-            <form onSubmit={(e) => void handleCreateVendor(e)} className="p-6 space-y-4">
+            <form onSubmit={(e) => void handleCreateVendor(e)} className="p-5 sm:p-6 space-y-4 overflow-y-auto">
               {createError && (
                 <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">
                   {createError}
@@ -389,14 +410,26 @@ export default function VendorsAdminPage() {
                   </label>
                   <input
                     type="tel"
+                    inputMode="numeric"
                     required
+                    maxLength={10}
+                    pattern="[6-9][0-9]{9}"
+                    title="Enter a valid 10-digit Indian mobile number starting with 6-9"
                     value={formState.phone}
                     onChange={(e) =>
-                      setFormState((s) => ({ ...s, phone: e.target.value }))
+                      setFormState((s) => ({
+                        ...s,
+                        phone: sanitizeIndianPhoneInput(e.target.value),
+                      }))
                     }
                     placeholder="9876543210"
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
                   />
+                  {validateIndianPhoneInput(formState.phone, { live: true }).error && (
+                    <p className="mt-1 text-xs text-rose-600">
+                      {validateIndianPhoneInput(formState.phone, { live: true }).error}
+                    </p>
+                  )}
                 </div>
               </div>
 

@@ -39,12 +39,17 @@ async function ensureAndroidLocationPermission(): Promise<void> {
     return;
   }
   try {
-    if (
-      PermissionsAndroid &&
-      typeof PermissionsAndroid.request === 'function' &&
-      PermissionsAndroid.PERMISSIONS?.ACCESS_FINE_LOCATION
-    ) {
-      await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION);
+    if (!PermissionsAndroid) {
+      return;
+    }
+    const fine = PermissionsAndroid.PERMISSIONS?.ACCESS_FINE_LOCATION;
+    const coarse = PermissionsAndroid.PERMISSIONS?.ACCESS_COARSE_LOCATION;
+    if (typeof PermissionsAndroid.requestMultiple === 'function' && fine && coarse) {
+      await PermissionsAndroid.requestMultiple([fine, coarse]);
+      return;
+    }
+    if (typeof PermissionsAndroid.request === 'function' && fine) {
+      await PermissionsAndroid.request(fine);
     }
   } catch {
     // Ignore permission prompt failures; network fallback will still locate the user
@@ -92,6 +97,7 @@ export function MapPreviewCard({
           <Image
             key={tile.key}
             source={{ uri: tile.url }}
+            fadeDuration={0}
             style={[styles.tileImage, { left: tile.left, top: tile.top }]}
           />
         ))}
@@ -176,6 +182,7 @@ export function MapAddressPickerModal({
   }, [zoom]);
 
   const locateControllerRef = useRef<AbortController | null>(null);
+  const wasVisibleRef = useRef(false);
 
   const runLocateMe = useCallback(async (isAutoOnOpen = false) => {
     locateControllerRef.current?.abort();
@@ -215,20 +222,32 @@ export function MapAddressPickerModal({
   }, []);
 
   useEffect(() => {
-    if (visible) {
-      setCenter(initialCoordinate);
+    if (visible && !wasVisibleRef.current) {
+      wasVisibleRef.current = true;
+      setCenter({
+        latitude: initialCoordinate.latitude,
+        longitude: initialCoordinate.longitude,
+      });
       setZoom(DEFAULT_ZOOM);
       setDragOffset({ x: 0, y: 0 });
       setSearchQuery('');
       setSearchResults([]);
       setStatusMessage(null);
+      setResolvedAddress(null);
       if (autoLocateOnOpen) {
         void runLocateMe(true);
       }
-    } else {
+    } else if (!visible && wasVisibleRef.current) {
+      wasVisibleRef.current = false;
       locateControllerRef.current?.abort();
     }
-  }, [autoLocateOnOpen, initialCoordinate, runLocateMe, visible]);
+  }, [
+    autoLocateOnOpen,
+    initialCoordinate.latitude,
+    initialCoordinate.longitude,
+    runLocateMe,
+    visible,
+  ]);
 
   useEffect(() => {
     Animated.spring(pinLiftAnim, {
@@ -252,7 +271,6 @@ export function MapAddressPickerModal({
 
     const controller = new AbortController();
     setGeocoding(true);
-    setStatusMessage(null);
 
     const timer = setTimeout(() => {
       void reverseGeocodeCoordinate(center, controller.signal)
@@ -330,19 +348,23 @@ export function MapAddressPickerModal({
         onPanResponderGrant: () => {
           setIsDragging(true);
           setSearchResults([]);
+          setStatusMessage(null);
         },
         onPanResponderMove: (_evt, gesture) => {
           setDragOffset({ x: gesture.dx, y: gesture.dy });
         },
         onPanResponderRelease: (_evt, gesture) => {
+          setDragOffset({ x: 0, y: 0 });
+          setIsDragging(false);
+          if (Math.abs(gesture.dx) <= 1 && Math.abs(gesture.dy) <= 1) {
+            return;
+          }
           const nextCoord = panCoordinateByPixels(
             centerRef.current,
             gesture.dx,
             gesture.dy,
             zoomRef.current,
           );
-          setDragOffset({ x: 0, y: 0 });
-          setIsDragging(false);
           setCenter(nextCoord);
         },
         onPanResponderTerminate: () => {
@@ -363,9 +385,14 @@ export function MapAddressPickerModal({
   const handleSelectSearchResult = useCallback((item: PlaceSearchResult) => {
     skipNextReverseRef.current = true;
     setCenter({ latitude: item.latitude, longitude: item.longitude });
-    setResolvedAddress(item.address);
+    setResolvedAddress({
+      ...item.address,
+      latitude: item.latitude,
+      longitude: item.longitude,
+    });
     setSearchQuery(item.title);
     setSearchResults([]);
+    setStatusMessage(null);
     setZoom((prev) => Math.max(prev, 16));
   }, []);
 
@@ -374,7 +401,7 @@ export function MapAddressPickerModal({
   }, [runLocateMe]);
 
   const handleConfirm = () => {
-    const fallback: ResolvedAddress = {
+    const base: ResolvedAddress = resolvedAddress ?? {
       displayName: `${center.latitude.toFixed(5)}, ${center.longitude.toFixed(5)}`,
       areaTitle: 'Pinned Location',
       street: '',
@@ -385,7 +412,11 @@ export function MapAddressPickerModal({
       latitude: center.latitude,
       longitude: center.longitude,
     };
-    onConfirm(resolvedAddress ?? fallback);
+    onConfirm({
+      ...base,
+      latitude: center.latitude,
+      longitude: center.longitude,
+    });
   };
 
   const tiles = useMemo(
@@ -407,49 +438,49 @@ export function MapAddressPickerModal({
     <Modal visible={visible} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.modalScreen} testID="map-address-picker-modal">
         {/* Interactive Map Area */}
-        <View
-          style={styles.mapContainer}
-          onLayout={handleViewportLayout}
-          {...panResponder.panHandlers}
-        >
-          <View
-            style={[
-              styles.tileLayer,
-              {
-                transform: [{ translateX: dragOffset.x }, { translateY: dragOffset.y }],
-              },
-            ]}
-          >
-            {tiles.map((tile) => (
-              <Image
-                key={tile.key}
-                source={{ uri: tile.url }}
-                style={[styles.tileImage, { left: tile.left, top: tile.top }]}
-              />
-            ))}
+        <View style={styles.mapContainer} onLayout={handleViewportLayout}>
+          <View style={styles.mapGestureLayer} {...panResponder.panHandlers}>
+            <View
+              style={[
+                styles.tileLayer,
+                {
+                  transform: [{ translateX: dragOffset.x }, { translateY: dragOffset.y }],
+                },
+              ]}
+            >
+              {tiles.map((tile) => (
+                <Image
+                  key={tile.key}
+                  source={{ uri: tile.url }}
+                  fadeDuration={0}
+                  style={[styles.tileImage, { left: tile.left, top: tile.top }]}
+                />
+              ))}
+            </View>
           </View>
 
-          {/* Center Fixed Swiggy Pin */}
-          <View pointerEvents="none" style={styles.centerPinOverlay}>
-            <View style={styles.pinTooltip}>
-              <Text style={styles.pinTooltipText}>
-                {isDragging ? 'Move map to adjust pin' : 'Order will be delivered here'}
-              </Text>
-              <View style={styles.pinTooltipArrow} />
-            </View>
-
-            <Animated.View
-              style={[styles.pinBodyWrapper, { transform: [{ translateY: pinTranslateY }] }]}
-            >
-              <View style={styles.pinHead}>
-                <Icon name="pin" size={20} color="#ffffff" />
-              </View>
-              <View style={styles.pinStem} />
-            </Animated.View>
-
+          {/* Center Fixed Pin — ground contact point mathematically anchored at exact (50%, 50%) */}
+          <View pointerEvents="none" style={styles.centerPinAnchor}>
             <Animated.View
               style={[styles.pinGroundShadow, { transform: [{ scale: shadowScale }] }]}
             />
+            <View style={styles.pinStackAboveGround}>
+              <View style={styles.pinTooltip}>
+                <Text style={styles.pinTooltipText}>
+                  {isDragging ? 'Move map to adjust pin' : 'Order will be delivered here'}
+                </Text>
+                <View style={styles.pinTooltipArrow} />
+              </View>
+
+              <Animated.View
+                style={[styles.pinBodyWrapper, { transform: [{ translateY: pinTranslateY }] }]}
+              >
+                <View style={styles.pinHead}>
+                  <Icon name="pin" size={20} color="#ffffff" />
+                </View>
+                <View style={styles.pinStem} />
+              </Animated.View>
+            </View>
           </View>
 
           {/* Top Floating Search Bar */}
@@ -626,7 +657,7 @@ const styles = StyleSheet.create({
     left: '50%',
     top: '50%',
     marginLeft: -15,
-    marginTop: -34,
+    marginTop: -38,
     alignItems: 'center',
   },
   miniPinHead: {
@@ -728,14 +759,24 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     position: 'relative',
   },
-  centerPinOverlay: {
+  mapGestureLayer: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  centerPinAnchor: {
     position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
-    bottom: 0,
+    left: '50%',
+    top: '50%',
+    width: 0,
+    height: 0,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'visible',
+  },
+  pinStackAboveGround: {
+    position: 'absolute',
+    bottom: 0,
+    width: 240,
+    alignItems: 'center',
   },
   pinTooltip: {
     backgroundColor: colors.neutral[800],
@@ -794,8 +835,6 @@ const styles = StyleSheet.create({
     height: 6,
     borderRadius: 9,
     backgroundColor: 'rgba(23, 26, 41, 0.3)',
-    marginTop: 2,
-    marginBottom: 44,
   },
   topOverlay: {
     position: 'absolute',

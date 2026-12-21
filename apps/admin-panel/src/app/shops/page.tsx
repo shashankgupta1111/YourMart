@@ -1,9 +1,16 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { MapPin, RefreshCw, CheckCircle2, ShieldAlert } from 'lucide-react';
+import React, { useCallback, useState } from 'react';
+import { MapPin, CheckCircle2, ShieldAlert } from 'lucide-react';
 import { fetchWithAuth } from '../../lib/api';
-import { ErrorBanner } from '../../components/page-feedback';
+import { extractErrorMessage, extractListItems, useAdminQuery } from '../../lib/helpers';
+import {
+  DataTableCard,
+  ErrorBanner,
+  PageHeader,
+  RefreshButton,
+  useToast,
+} from '../../components';
 
 interface ShopItem {
   id: string;
@@ -34,27 +41,20 @@ interface ShopsListResponse {
 }
 
 export default function ShopsAdminPage() {
-  const [shops, setShops] = useState<ShopItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
-  const loadShops = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetchWithAuth<ShopsListResponse | ShopItem[]>('/admin/shops');
-      setShops(Array.isArray(res) ? res : res.items ?? []);
-    } catch (err) {
-      setError((err as Error).message || 'Failed to load shops.');
-    } finally {
-      setLoading(false);
-    }
+  const fetchShops = useCallback(async () => {
+    const res = await fetchWithAuth<ShopsListResponse | ShopItem[]>('/admin/shops');
+    return extractListItems(res);
   }, []);
 
-  useEffect(() => {
-    void loadShops();
-  }, [loadShops]);
+  const {
+    data: shops,
+    loading,
+    error,
+    reload: loadShops,
+  } = useAdminQuery(fetchShops, [], 'Failed to load shops.');
 
   async function toggleVerify(shop: ShopItem) {
     const nextState = !shop.isVerified;
@@ -69,39 +69,29 @@ export default function ShopsAdminPage() {
         method: 'POST',
         body: JSON.stringify({ isVerified: nextState }),
       });
+      toast.success(`"${shop.name}" is now ${nextState ? 'verified' : 'unverified'}.`);
       await loadShops();
     } catch (err) {
-      alert(`Error updating shop verification: ${(err as Error).message}`);
+      toast.error(
+        `Error updating shop verification: ${extractErrorMessage(err, 'Unable to update shop.')}`,
+      );
     } finally {
       setUpdatingId(null);
     }
   }
 
   return (
-    <div className="p-8 max-w-7xl mx-auto w-full space-y-6">
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Shop Governance &amp; Locations
-          </h1>
-          <p className="text-sm text-slate-500">
-            Monitor shop operating status, delivery radius coverage, and marketplace verification.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={loadShops}
-          disabled={loading}
-          className="flex items-center gap-2 px-3 py-2 text-sm font-medium bg-white border border-slate-300 rounded-lg hover:bg-slate-50 text-slate-700 shadow-xs disabled:opacity-50"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
-        </button>
-      </div>
+    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6">
+      <PageHeader
+        title="Shop Governance & Locations"
+        description="Monitor shop operating status, delivery radius coverage, and marketplace verification."
+        actions={<RefreshButton loading={loading} onClick={loadShops} />}
+      />
 
       {error && <ErrorBanner message={error} onRetry={loadShops} />}
 
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-        <table className="w-full text-left text-sm text-slate-600">
+      <DataTableCard>
+        <table className="w-full min-w-[740px] text-left text-sm text-slate-600">
           <thead className="bg-slate-50/70 border-b border-slate-200 text-xs uppercase font-semibold text-slate-500">
             <tr>
               <th className="px-6 py-4">Shop Name</th>
@@ -193,7 +183,7 @@ export default function ShopsAdminPage() {
             )}
           </tbody>
         </table>
-      </div>
+      </DataTableCard>
     </div>
   );
 }

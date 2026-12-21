@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import React, { useCallback, useState } from 'react';
 import { fetchWithAuth } from '../../lib/api';
-import { ErrorBanner } from '../../components/page-feedback';
+import { buildQueryString, extractListItems, useAdminQuery } from '../../lib/helpers';
+import { DataTableCard, ErrorBanner, PageHeader, RefreshButton } from '../../components';
 
 interface AuditLogItem {
   id: string;
@@ -20,72 +20,52 @@ interface AuditLogItem {
 }
 
 export default function AuditLogsAdminPage() {
-  const [logs, setLogs] = useState<AuditLogItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [entityType, setEntityType] = useState('');
 
-  const loadLogs = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const endpoint = entityType
-        ? `/admin/audit-logs?entityType=${encodeURIComponent(entityType)}`
-        : '/admin/audit-logs';
-      const res = await fetchWithAuth<{ items: AuditLogItem[] }>(endpoint);
-      setLogs(res.items ?? []);
-    } catch (err) {
-      setError((err as Error).message || 'Failed to load audit logs.');
-    } finally {
-      setLoading(false);
-    }
+  const fetchLogs = useCallback(async () => {
+    const res = await fetchWithAuth<{ items: AuditLogItem[] }>(
+      `/admin/audit-logs${buildQueryString({ entityType })}`,
+    );
+    return extractListItems(res);
   }, [entityType]);
 
-  useEffect(() => {
-    void loadLogs();
-  }, [loadLogs]);
+  const {
+    data: logs,
+    loading,
+    error,
+    reload: loadLogs,
+  } = useAdminQuery(fetchLogs, [], 'Failed to load audit logs.');
 
   return (
-    <div className="p-8 max-w-7xl mx-auto w-full space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Immutable Audit Trail
-          </h1>
-          <p className="text-sm text-slate-500">
-            Verifiable, non-repudiable audit logs of administrative governance actions.
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <select
-            value={entityType}
-            onChange={(e) => setEntityType(e.target.value)}
-            className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg shadow-xs text-slate-700 font-medium"
-          >
-            <option value="">All Entities</option>
-            <option value="USER">USER</option>
-            <option value="VENDOR">VENDOR</option>
-            <option value="SHOP">SHOP</option>
-            <option value="ORDER">ORDER</option>
-            <option value="PAYMENT">PAYMENT</option>
-            <option value="SUBSCRIPTION">SUBSCRIPTION</option>
-            <option value="COUPON">COUPON</option>
-          </select>
-          <button
-            type="button"
-            onClick={loadLogs}
-            disabled={loading}
-            className="flex items-center gap-2 px-3 py-2 text-sm font-medium bg-white border border-slate-300 rounded-lg hover:bg-slate-50 text-slate-700 shadow-xs disabled:opacity-50"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
-          </button>
-        </div>
-      </div>
+    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6">
+      <PageHeader
+        title="Immutable Audit Trail"
+        description="Verifiable, non-repudiable audit logs of administrative governance actions."
+        actions={
+          <>
+            <select
+              value={entityType}
+              onChange={(e) => setEntityType(e.target.value)}
+              className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg shadow-xs text-slate-700 font-medium"
+            >
+              <option value="">All Entities</option>
+              <option value="USER">USER</option>
+              <option value="VENDOR">VENDOR</option>
+              <option value="SHOP">SHOP</option>
+              <option value="ORDER">ORDER</option>
+              <option value="PAYMENT">PAYMENT</option>
+              <option value="SUBSCRIPTION">SUBSCRIPTION</option>
+              <option value="COUPON">COUPON</option>
+            </select>
+            <RefreshButton loading={loading} onClick={loadLogs} />
+          </>
+        }
+      />
 
       {error && <ErrorBanner message={error} onRetry={loadLogs} />}
 
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-        <table className="w-full text-left text-sm text-slate-600">
+      <DataTableCard>
+        <table className="w-full min-w-[760px] text-left text-sm text-slate-600">
           <thead className="bg-slate-50/70 border-b border-slate-200 text-xs uppercase font-semibold text-slate-500">
             <tr>
               <th className="px-6 py-4">Action</th>
@@ -137,7 +117,7 @@ export default function AuditLogsAdminPage() {
             )}
           </tbody>
         </table>
-      </div>
+      </DataTableCard>
     </div>
   );
 }

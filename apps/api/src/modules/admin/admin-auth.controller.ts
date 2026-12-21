@@ -70,6 +70,7 @@ export class AdminAuthController {
   }
 
   @Public()
+  @RateLimit({ limit: 20, ttlSeconds: 60, keyPrefix: 'admin-refresh' })
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Rotate admin refresh cookie and issue fresh httpOnly access cookie' })

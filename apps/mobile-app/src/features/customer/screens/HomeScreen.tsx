@@ -72,7 +72,7 @@ function estimateDeliveryEta(distanceKm?: number): string {
 export function HomeScreen({ navigation }: HomeScreenProps) {
   const insets = useSafeAreaInsets();
   const [searchText, setSearchText] = useState('');
-  const { ratingsReviewsEnabled } = useFeatureFlags(UserRole.CUSTOMER);
+  const { ratingsReviewsEnabled, shopDiscoveryRadiusKm } = useFeatureFlags(UserRole.CUSTOMER);
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | undefined>(undefined);
 
@@ -118,7 +118,7 @@ export function HomeScreen({ navigation }: HomeScreenProps) {
       ? {
           lat: coordinates.lat,
           lng: coordinates.lng,
-          radiusKm: 10,
+          radiusKm: shopDiscoveryRadiusKm,
           categoryId: selectedCategoryId,
           search: trimmedSearch || undefined,
           page: 1,

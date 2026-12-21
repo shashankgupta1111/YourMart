@@ -23,6 +23,7 @@ import { StorageModule } from './modules/storage/storage.module';
 import { RealtimeModule } from './modules/realtime/realtime.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { ReviewsModule } from './modules/reviews/reviews.module';
+import { PayoutsModule } from './modules/payouts/payouts.module';
 
 @Module({
   imports: [
@@ -48,6 +49,7 @@ import { ReviewsModule } from './modules/reviews/reviews.module';
     AdminModule,
     StorageModule,
     ReviewsModule,
+    PayoutsModule,
   ],
   providers: [
     {

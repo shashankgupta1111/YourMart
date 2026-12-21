@@ -7,10 +7,16 @@ import {
   Logger,
   Optional,
 } from '@nestjs/common';
+import { randomInt } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../core/database/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import {
+  FEATURE_FLAG_KEYS,
+  FeatureFlagsService,
+} from '../auth/feature-flags.service';
+import { PayoutsService } from '../payouts/payouts.service';
 import {
   UpdateAvailabilityDto,
   UpdateLocationDto,
@@ -27,6 +33,46 @@ import {
 } from '@yourmart/shared-types';
 
 const DEFAULT_DISPATCH_RADIUS_KM = 15;
+const AVERAGE_URBAN_SPEED_KMH = 20;
+
+export function calculateHaversineKm(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number,
+): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) *
+      Math.cos(toRad(lat2)) *
+      Math.sin(dLng / 2) *
+      Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Math.round(6371 * c * 100) / 100;
+}
+
+export function estimateDeliveryEtaMinutes(distanceKm: number): number {
+  if (!Number.isFinite(distanceKm) || distanceKm <= 0) {
+    return 1;
+  }
+  const travelMinutes = (distanceKm / AVERAGE_URBAN_SPEED_KMH) * 60;
+  return Math.max(1, Math.round(travelMinutes + 2));
+}
+
+function generateDeliveryOtp(): string {
+  return String(randomInt(100000, 1000000));
+}
+
+function omitDeliveryOtp<T extends { otp?: string | null }>(
+  delivery: T | null,
+): Omit<T, 'otp'> | null {
+  if (!delivery) return null;
+  const { otp: _omitted, ...safe } = delivery;
+  return safe;
+}
 
 export interface AvailableDeliveryJob {
   deliveryId: string;
@@ -77,6 +123,8 @@ export class DeliveryService {
     private readonly prisma: PrismaService,
     @Optional() private readonly realtimeService?: RealtimeService,
     @Optional() private readonly notificationsService?: NotificationsService,
+    @Optional() private readonly featureFlagsService?: FeatureFlagsService,
+    @Optional() private readonly payoutsService?: PayoutsService,
   ) {}
 
   /**
@@ -88,6 +136,10 @@ export class DeliveryService {
     });
 
     if (!partner) {
+      await this.featureFlagsService?.assertEnabled(
+        FEATURE_FLAG_KEYS.DELIVERY_PARTNER_REGISTRATION_ENABLED,
+        'New delivery partner registration is currently paused by administration.',
+      );
       partner = await this.prisma.deliveryPartner.create({
         data: {
           userId,
@@ -345,21 +397,34 @@ export class DeliveryService {
       // 1. Fetch delivery with atomic concurrency guard
       const delivery = await tx.delivery.findUnique({
         where: { id: deliveryId },
-        include: { order: true },
+        include: {
+          order: true,
+          assignments: {
+            where: { partnerId: partner.id, status: 'OFFERED' },
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+          },
+        },
       });
 
       if (!delivery) {
         throw new NotFoundException(`Delivery with ID ${deliveryId} not found`);
       }
 
-      if (delivery.status !== DeliveryStatus.UNASSIGNED) {
+      const activeOffer = delivery.assignments?.[0] ?? null;
+      const isOfferedToThisPartner =
+        delivery.status === DeliveryStatus.OFFERED &&
+        activeOffer !== null &&
+        (!activeOffer.expiresAt || activeOffer.expiresAt > new Date());
+
+      if (delivery.status !== DeliveryStatus.UNASSIGNED && !isOfferedToThisPartner) {
         throw new ConflictException(
           'This delivery job has already been claimed by another delivery partner.',
         );
       }
 
       // 2. Generate secure 6-digit delivery OTP if not already generated
-      const otp = delivery.otp || Math.floor(100000 + Math.random() * 900000).toString();
+      const otp = delivery.otp || generateDeliveryOtp();
 
       // 3. Update Delivery to ASSIGNED
       await tx.delivery.update({
@@ -370,14 +435,25 @@ export class DeliveryService {
         },
       });
 
-      // 4. Create DeliveryAssignment
-      await tx.deliveryAssignment.create({
-        data: {
-          deliveryId,
-          partnerId: partner.id,
-          status: 'ACCEPTED',
-        },
-      });
+      // 4. Promote OFFERED assignment or create new ACCEPTED DeliveryAssignment
+      if (isOfferedToThisPartner && activeOffer) {
+        await tx.deliveryAssignment.update({
+          where: { id: activeOffer.id },
+          data: {
+            status: 'ACCEPTED',
+            respondedAt: new Date(),
+          },
+        });
+      } else {
+        await tx.deliveryAssignment.create({
+          data: {
+            deliveryId,
+            partnerId: partner.id,
+            status: 'ACCEPTED',
+            respondedAt: new Date(),
+          },
+        });
+      }
 
       // 5. Update Order status to ASSIGNED
       await tx.order.update({
@@ -427,7 +503,7 @@ export class DeliveryService {
       });
     }
 
-    return accepted;
+    return omitDeliveryOtp(accepted);
   }
 
   /**
@@ -564,6 +640,20 @@ export class DeliveryService {
     });
 
     if (delivery.order) {
+      if (this.payoutsService) {
+        try {
+          await this.payoutsService.recordDeliverySettlementEntries(
+            delivery.orderId,
+            partner.id,
+          );
+        } catch (err: unknown) {
+          const message = err instanceof Error ? err.message : String(err);
+          this.logger.warn(
+            `Failed to record payout/COD ledger for order ${delivery.orderId}: ${message}`,
+          );
+        }
+      }
+
       await this.dispatchDeliveryOrderEvent({
         deliveryId,
         orderId: delivery.orderId,
@@ -586,6 +676,18 @@ export class DeliveryService {
   async recordLocation(userId: string, deliveryId: string, dto: UpdateLocationDto) {
     const partner = await this.getOrCreatePartner(userId);
 
+    const assignment = await this.prisma.deliveryAssignment.findFirst({
+      where: {
+        deliveryId,
+        partnerId: partner.id,
+        status: 'ACCEPTED',
+      },
+      select: { id: true },
+    });
+    if (!assignment) {
+      throw new ForbiddenException('You are not assigned to this delivery.');
+    }
+
     const trackingEvent = await this.prisma.deliveryTrackingEvent.create({
       data: {
         deliveryId,
@@ -604,12 +706,44 @@ export class DeliveryService {
       },
     });
 
+    let distanceRemainingKm: number | null = null;
+    let etaMinutes: number | null = null;
+
+    const deliveryRef = await this.prisma.delivery.findUnique({
+      where: { id: deliveryId },
+      select: {
+        orderId: true,
+        status: true,
+        order: {
+          select: {
+            shop: { select: { latitude: true, longitude: true } },
+            address: { select: { latitude: true, longitude: true } },
+          },
+        },
+      },
+    });
+
+    if (deliveryRef?.order) {
+      const target =
+        deliveryRef.status === DeliveryStatus.PICKED_UP ||
+        deliveryRef.status === DeliveryStatus.ARRIVED
+          ? deliveryRef.order.address
+          : deliveryRef.order.shop;
+      const targetLat = target?.latitude !== undefined ? Number(target.latitude) : NaN;
+      const targetLng = target?.longitude !== undefined ? Number(target.longitude) : NaN;
+      if (Number.isFinite(targetLat) && Number.isFinite(targetLng)) {
+        distanceRemainingKm = calculateHaversineKm(
+          dto.latitude,
+          dto.longitude,
+          targetLat,
+          targetLng,
+        );
+        etaMinutes = estimateDeliveryEtaMinutes(distanceRemainingKm);
+      }
+    }
+
     if (this.realtimeService) {
       try {
-        const deliveryRef = await this.prisma.delivery.findUnique({
-          where: { id: deliveryId },
-          select: { orderId: true },
-        });
         await this.realtimeService.emitDeliveryLocationUpdated({
           deliveryId,
           orderId: deliveryRef?.orderId,
@@ -617,6 +751,8 @@ export class DeliveryService {
           latitude: dto.latitude,
           longitude: dto.longitude,
           heading: dto.heading ?? null,
+          distanceRemainingKm,
+          etaMinutes,
         });
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
@@ -626,7 +762,11 @@ export class DeliveryService {
       }
     }
 
-    return trackingEvent;
+    return {
+      ...trackingEvent,
+      distanceRemainingKm,
+      etaMinutes,
+    };
   }
 
   /**
@@ -635,7 +775,7 @@ export class DeliveryService {
   async getActiveDelivery(userId: string) {
     const partner = await this.getOrCreatePartner(userId);
 
-    return await this.prisma.delivery.findFirst({
+    const activeDelivery = await this.prisma.delivery.findFirst({
       where: {
         assignments: {
           some: {
@@ -658,6 +798,8 @@ export class DeliveryService {
         },
       },
     });
+
+    return omitDeliveryOtp(activeDelivery);
   }
 
   /**
@@ -689,6 +831,8 @@ export class DeliveryService {
     const basePayoutPerTrip = 40;
     const totalEarnings = completedDeliveries.length * basePayoutPerTrip;
     const todayEarnings = todayTrips.length * basePayoutPerTrip;
+    const floatingCashBalance = Number(partner.floatingCashBalance ?? 0);
+    const floatingCashLimit = Number(partner.floatingCashLimit ?? 2500);
 
     return {
       partnerId: partner.id,
@@ -696,6 +840,9 @@ export class DeliveryService {
       todayTrips: todayTrips.length,
       totalEarnings,
       todayEarnings,
+      floatingCashBalance,
+      floatingCashLimit,
+      codLimitExceeded: floatingCashLimit > 0 && floatingCashBalance >= floatingCashLimit,
       recentTrips: completedDeliveries.slice(0, 10),
     };
   }
@@ -712,7 +859,7 @@ export class DeliveryService {
       return existing;
     }
 
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otp = generateDeliveryOtp();
 
     return await this.prisma.delivery.create({
       data: {

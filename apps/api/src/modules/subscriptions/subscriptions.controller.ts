@@ -4,14 +4,16 @@ import {
   Post,
   Body,
   UseGuards,
+  NotFoundException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import { PrismaService } from '../../core/database/prisma.service';
 import { SubscriptionsService } from './subscriptions.service';
 import {
   CheckoutSubscriptionDto,
   VerifySubscriptionDto,
 } from './dto';
-import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { AuthenticatedUser, CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -23,7 +25,24 @@ import { UserRole } from '@yourmart/shared-types';
 @UseGuards(JwtAuthGuard, RolesGuard)
 @ApiBearerAuth()
 export class SubscriptionsController {
-  constructor(private readonly subscriptionsService: SubscriptionsService) {}
+  constructor(
+    private readonly subscriptionsService: SubscriptionsService,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  private async resolveVendorId(user: AuthenticatedUser): Promise<string> {
+    if (user.vendorId) {
+      return user.vendorId;
+    }
+    const vendor = await this.prisma.vendor.findUnique({
+      where: { userId: user.sub },
+      select: { id: true },
+    });
+    if (!vendor) {
+      throw new NotFoundException('Vendor profile not found for this account');
+    }
+    return vendor.id;
+  }
 
   @Public()
   @Get('plans')
@@ -37,7 +56,8 @@ export class SubscriptionsController {
   @Get('current')
   @ApiOperation({ summary: 'Get current vendor subscription status, active plan, and limits' })
   @ApiResponse({ status: 200, description: 'Current subscription details' })
-  async getCurrentSubscription(@CurrentUser('sub') vendorId: string) {
+  async getCurrentSubscription(@CurrentUser() user: AuthenticatedUser) {
+    const vendorId = await this.resolveVendorId(user);
     return await this.subscriptionsService.getCurrentSubscription(vendorId);
   }
 
@@ -45,7 +65,8 @@ export class SubscriptionsController {
   @Get('entitlements')
   @ApiOperation({ summary: 'Check remaining shop and product creation limits' })
   @ApiResponse({ status: 200, description: 'Entitlement status' })
-  async getEntitlements(@CurrentUser('sub') vendorId: string) {
+  async getEntitlements(@CurrentUser() user: AuthenticatedUser) {
+    const vendorId = await this.resolveVendorId(user);
     return await this.subscriptionsService.checkVendorEntitlement(vendorId);
   }
 
@@ -54,9 +75,10 @@ export class SubscriptionsController {
   @ApiOperation({ summary: 'Initiate subscription purchase, generates Razorpay order' })
   @ApiResponse({ status: 201, description: 'Razorpay checkout parameters' })
   async checkout(
-    @CurrentUser('sub') vendorId: string,
+    @CurrentUser() user: AuthenticatedUser,
     @Body() dto: CheckoutSubscriptionDto,
   ) {
+    const vendorId = await this.resolveVendorId(user);
     return await this.subscriptionsService.checkoutSubscription(vendorId, dto);
   }
 
@@ -66,9 +88,10 @@ export class SubscriptionsController {
   @ApiResponse({ status: 200, description: 'Subscription activated' })
   @ApiResponse({ status: 401, description: 'Cryptographic signature verification failed' })
   async verify(
-    @CurrentUser('sub') vendorId: string,
+    @CurrentUser() user: AuthenticatedUser,
     @Body() dto: VerifySubscriptionDto,
   ) {
+    const vendorId = await this.resolveVendorId(user);
     return await this.subscriptionsService.verifySubscription(vendorId, dto);
   }
 
@@ -76,7 +99,8 @@ export class SubscriptionsController {
   @Post('cancel')
   @ApiOperation({ summary: 'Cancel subscription renewal' })
   @ApiResponse({ status: 200, description: 'Subscription cancelled' })
-  async cancel(@CurrentUser('sub') vendorId: string) {
+  async cancel(@CurrentUser() user: AuthenticatedUser) {
+    const vendorId = await this.resolveVendorId(user);
     return await this.subscriptionsService.cancelSubscription(vendorId);
   }
 
@@ -84,7 +108,8 @@ export class SubscriptionsController {
   @Get('invoices')
   @ApiOperation({ summary: 'List vendor historical subscription invoices' })
   @ApiResponse({ status: 200, description: 'List of invoice records' })
-  async listInvoices(@CurrentUser('sub') vendorId: string) {
+  async listInvoices(@CurrentUser() user: AuthenticatedUser) {
+    const vendorId = await this.resolveVendorId(user);
     return await this.subscriptionsService.listInvoices(vendorId);
   }
 }

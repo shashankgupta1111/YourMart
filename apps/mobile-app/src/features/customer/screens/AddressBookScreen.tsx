@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -50,6 +50,7 @@ export function AddressBookScreen({ navigation }: AddressBookScreenProps) {
   const [longitude, setLongitude] = useState('77.5946');
   const [pinnedAreaTitle, setPinnedAreaTitle] = useState<string>('');
   const [pinnedSummary, setPinnedSummary] = useState<string>('');
+  const [hasPickedPin, setHasPickedPin] = useState(false);
   const [isDefault, setIsDefault] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -73,6 +74,7 @@ export function AddressBookScreen({ navigation }: AddressBookScreenProps) {
     setLongitude('77.5946');
     setPinnedAreaTitle('');
     setPinnedSummary('');
+    setHasPickedPin(false);
     setIsDefault(true);
     setFormError(null);
     setShowMapPicker(false);
@@ -91,6 +93,7 @@ export function AddressBookScreen({ navigation }: AddressBookScreenProps) {
     setLongitude(String(addr.longitude));
     setPinnedAreaTitle(addr.label || addr.city);
     setPinnedSummary(`${addr.street}, ${addr.city}`);
+    setHasPickedPin(true);
     setIsDefault(Boolean(addr.isDefault));
     setFormError(null);
     setShowForm(true);
@@ -101,11 +104,14 @@ export function AddressBookScreen({ navigation }: AddressBookScreenProps) {
     setLongitude(String(resolved.longitude));
     setPinnedAreaTitle(resolved.areaTitle);
     setPinnedSummary(resolved.displayName);
+    setHasPickedPin(true);
     if (resolved.street) {
       setStreet(resolved.street);
     }
     if (resolved.landmark) {
       setLandmark(resolved.landmark);
+    } else if (!editingId) {
+      setLandmark('');
     }
     if (resolved.city) {
       setCity(resolved.city);
@@ -121,10 +127,13 @@ export function AddressBookScreen({ navigation }: AddressBookScreenProps) {
     setShowForm(true);
   };
 
-  const currentMapCoord = {
-    latitude: Number.isFinite(Number(latitude)) ? Number(latitude) : 12.9716,
-    longitude: Number.isFinite(Number(longitude)) ? Number(longitude) : 77.5946,
-  };
+  const currentMapCoord = useMemo(
+    () => ({
+      latitude: Number.isFinite(Number(latitude)) ? Number(latitude) : 12.9716,
+      longitude: Number.isFinite(Number(longitude)) ? Number(longitude) : 77.5946,
+    }),
+    [latitude, longitude],
+  );
 
   const handleSave = async () => {
     const parsedLat = Number(latitude);
@@ -399,7 +408,7 @@ export function AddressBookScreen({ navigation }: AddressBookScreenProps) {
       <MapAddressPickerModal
         visible={showMapPicker}
         initialCoordinate={currentMapCoord}
-        autoLocateOnOpen={!editingId}
+        autoLocateOnOpen={!editingId && !hasPickedPin}
         onClose={() => setShowMapPicker(false)}
         onConfirm={handleMapLocationConfirm}
       />

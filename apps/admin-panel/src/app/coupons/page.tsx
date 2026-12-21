@@ -1,9 +1,16 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { Plus, RefreshCw } from 'lucide-react';
+import React, { useCallback } from 'react';
+import { Plus } from 'lucide-react';
 import { fetchWithAuth } from '../../lib/api';
-import { ErrorBanner } from '../../components/page-feedback';
+import { extractErrorMessage, extractListItems, useAdminQuery } from '../../lib/helpers';
+import {
+  DataTableCard,
+  ErrorBanner,
+  PageHeader,
+  RefreshButton,
+  useToast,
+} from '../../components';
 
 interface CouponItem {
   id: string;
@@ -17,26 +24,19 @@ interface CouponItem {
 }
 
 export default function CouponsAdminPage() {
-  const [coupons, setCoupons] = useState<CouponItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
 
-  const loadCoupons = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetchWithAuth<CouponItem[]>('/admin/coupons');
-      setCoupons(Array.isArray(res) ? res : []);
-    } catch (err) {
-      setError((err as Error).message || 'Failed to load coupons.');
-    } finally {
-      setLoading(false);
-    }
+  const fetchCoupons = useCallback(async () => {
+    const res = await fetchWithAuth<CouponItem[]>('/admin/coupons');
+    return extractListItems(res);
   }, []);
 
-  useEffect(() => {
-    void loadCoupons();
-  }, [loadCoupons]);
+  const {
+    data: coupons,
+    loading,
+    error,
+    reload: loadCoupons,
+  } = useAdminQuery(fetchCoupons, [], 'Failed to load coupons.');
 
   async function handleCreateCoupon() {
     const code = prompt('Enter coupon promo code (e.g. FESTIVE20):');
@@ -46,7 +46,7 @@ export default function CouponsAdminPage() {
     if (!discountType) return;
     const normalizedType = discountType.trim().toUpperCase();
     if (normalizedType !== 'PERCENTAGE' && normalizedType !== 'FIXED') {
-      alert('Discount type must be PERCENTAGE or FIXED.');
+      toast.warning('Discount type must be PERCENTAGE or FIXED.');
       return;
     }
 
@@ -54,7 +54,7 @@ export default function CouponsAdminPage() {
     if (!discountValue) return;
     const parsedDiscountValue = Number(discountValue.trim());
     if (Number.isNaN(parsedDiscountValue) || parsedDiscountValue < 1) {
-      alert('Discount value must be a valid number >= 1.');
+      toast.warning('Discount value must be a valid number >= 1.');
       return;
     }
 
@@ -62,7 +62,7 @@ export default function CouponsAdminPage() {
     if (!minOrderValue) return;
     const parsedMinOrderValue = Number(minOrderValue.trim());
     if (Number.isNaN(parsedMinOrderValue) || parsedMinOrderValue < 0) {
-      alert('Minimum order value must be a valid number >= 0.');
+      toast.warning('Minimum order value must be a valid number >= 0.');
       return;
     }
 
@@ -79,45 +79,36 @@ export default function CouponsAdminPage() {
           isActive: true,
         }),
       });
+      toast.success(`Coupon "${code.trim().toUpperCase()}" created.`);
       await loadCoupons();
     } catch (err) {
-      alert(`Error creating coupon: ${(err as Error).message}`);
+      toast.error(`Error creating coupon: ${extractErrorMessage(err, 'Unable to create coupon.')}`);
     }
   }
 
   return (
-    <div className="p-8 max-w-7xl mx-auto w-full space-y-6">
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Promotional Coupons</h1>
-          <p className="text-sm text-slate-500">
-            Configure marketplace promo codes, cart thresholds, and discount caps.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={handleCreateCoupon}
-            className="flex items-center gap-2 px-3.5 py-2 text-sm font-semibold bg-brand-600 hover:bg-brand-700 text-white rounded-lg shadow-xs transition-colors"
-          >
-            <Plus className="w-4 h-4" /> Create Coupon
-          </button>
-          <button
-            type="button"
-            onClick={loadCoupons}
-            disabled={loading}
-            className="flex items-center gap-2 px-3 py-2 text-sm font-medium bg-white border border-slate-300 rounded-lg hover:bg-slate-50 text-slate-700 shadow-xs disabled:opacity-50"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
-          </button>
-        </div>
-      </div>
+    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6">
+      <PageHeader
+        title="Promotional Coupons"
+        description="Configure marketplace promo codes, cart thresholds, and discount caps."
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={handleCreateCoupon}
+              className="flex items-center gap-2 px-3.5 py-2 text-sm font-semibold bg-brand-600 hover:bg-brand-700 text-white rounded-lg shadow-xs transition-colors"
+            >
+              <Plus className="w-4 h-4" /> Create Coupon
+            </button>
+            <RefreshButton loading={loading} onClick={loadCoupons} />
+          </>
+        }
+      />
 
       {error && <ErrorBanner message={error} onRetry={loadCoupons} />}
 
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-        <table className="w-full text-left text-sm text-slate-600">
+      <DataTableCard>
+        <table className="w-full min-w-[700px] text-left text-sm text-slate-600">
           <thead className="bg-slate-50/70 border-b border-slate-200 text-xs uppercase font-semibold text-slate-500">
             <tr>
               <th className="px-6 py-4">Promo Code</th>
@@ -177,7 +168,7 @@ export default function CouponsAdminPage() {
             )}
           </tbody>
         </table>
-      </div>
+      </DataTableCard>
     </div>
   );
 }

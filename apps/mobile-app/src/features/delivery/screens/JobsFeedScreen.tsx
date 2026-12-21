@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   ScrollView,
@@ -28,12 +28,17 @@ import {
   AvailableDeliveryJob,
   extractDeliveryErrorMessage,
   isDeliveryConflictError,
+  PendingDeliveryOffer,
 } from '../api/deliveryApi';
 import {
   useAcceptJobMutation,
   useAvailableJobsQuery,
+  usePendingOffersQuery,
+  useRejectJobMutation,
   useUpdateAvailabilityMutation,
 } from '../hooks/useDeliveryQueries';
+import { REALTIME_EVENTS, realtimeClient } from '../../../services/realtime';
+import { useFeatureFlags } from '../../../hooks/useFeatureFlags';
 
 export type JobsFeedScreenProps = CompositeScreenProps<
   BottomTabScreenProps<DeliveryTabParamList, 'DeliveryJobsTab'>,
@@ -61,7 +66,77 @@ export function JobsFeedScreen({ navigation }: JobsFeedScreenProps) {
 
   const availabilityMutation = useUpdateAvailabilityMutation();
   const acceptJobMutation = useAcceptJobMutation();
+  const rejectJobMutation = useRejectJobMutation();
+  const { autoDispatchEnabled } = useFeatureFlags(UserRole.DELIVERY_PARTNER);
   const jobsQuery = useAvailableJobsQuery(isOnline);
+  const offersQuery = usePendingOffersQuery(isOnline && autoDispatchEnabled);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!isOnline) {
+      return;
+    }
+    const unsubscribe = realtimeClient.onEvent((msg) => {
+      if (
+        msg.event === REALTIME_EVENTS.DELIVERY_OFFER_RECEIVED ||
+        msg.event === REALTIME_EVENTS.DELIVERY_OFFER_EXPIRED
+      ) {
+        void offersQuery.refetch();
+        void jobsQuery.refetch();
+      }
+    });
+    return unsubscribe;
+  }, [isOnline]);
+
+  const activeOffers = (offersQuery.data ?? []).filter((offer) => {
+    const exp = new Date(offer.expiresAt).getTime();
+    return Number.isFinite(exp) ? exp > nowMs : true;
+  });
+
+  useEffect(() => {
+    if (activeOffers.length === 0) {
+      return;
+    }
+    const timer = setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [activeOffers.length]);
+
+  async function handleAcceptOffer(offer: PendingDeliveryOffer) {
+    setFeedbackBanner(null);
+    setClaimingJobId(offer.deliveryId);
+    try {
+      await acceptJobMutation.mutateAsync(offer.deliveryId);
+      navigation.navigate('DeliveryActiveTripTab');
+    } catch (error) {
+      setFeedbackBanner({
+        type: isDeliveryConflictError(error) ? 'conflict' : 'error',
+        message: extractDeliveryErrorMessage(
+          error,
+          'This delivery offer expired or was claimed by another partner.',
+        ),
+      });
+      void offersQuery.refetch();
+    } finally {
+      setClaimingJobId(null);
+    }
+  }
+
+  async function handleRejectOffer(offer: PendingDeliveryOffer) {
+    setFeedbackBanner(null);
+    try {
+      await rejectJobMutation.mutateAsync({
+        deliveryId: offer.deliveryId,
+        reason: 'Declined by rider',
+      });
+    } catch (error) {
+      setFeedbackBanner({
+        type: 'error',
+        message: extractDeliveryErrorMessage(error, 'Could not decline this offer.'),
+      });
+    }
+  }
 
   async function handleToggleAvailability() {
     setFeedbackBanner(null);
@@ -216,6 +291,67 @@ export function JobsFeedScreen({ navigation }: JobsFeedScreenProps) {
           >
             {feedbackBanner.message}
           </Text>
+        </View>
+      ) : null}
+
+      {autoDispatchEnabled && activeOffers.length > 0 ? (
+        <View style={styles.offersSection} testID="auto-dispatch-offers-section">
+          {activeOffers.map((offer) => {
+            const expiresMs = new Date(offer.expiresAt).getTime();
+            const secondsLeft = Math.max(0, Math.ceil((expiresMs - nowMs) / 1000));
+            const progressPct = Math.min(100, Math.max(0, (secondsLeft / 30) * 100));
+
+            return (
+              <View
+                key={offer.assignmentId}
+                style={styles.offerCard}
+                testID={`dispatch-offer-card-${offer.deliveryId}`}
+              >
+                <View style={styles.offerTopRow}>
+                  <Text style={styles.offerBadgeText}>AUTO-DISPATCH OFFER</Text>
+                  <View style={styles.offerTimerPill}>
+                    <Icon name="clock" size={12} color="#ffffff" />
+                    <Text style={styles.offerTimerText}>{secondsLeft}s</Text>
+                  </View>
+                </View>
+
+                <View style={styles.offerProgressTrack}>
+                  <View
+                    style={[styles.offerProgressFill, { width: `${progressPct}%` }]}
+                  />
+                </View>
+
+                <Text style={styles.offerShopName}>{offer.shop.name}</Text>
+                <Text style={styles.offerMeta}>
+                  {offer.shop.street}, {offer.shop.city} → {offer.dropArea}
+                </Text>
+                <Text style={styles.offerPayout}>
+                  Est. Payout ₹{offer.estimatedPayout} · {offer.itemCount} item(s)
+                </Text>
+
+                <View style={styles.offerActions}>
+                  <TouchableOpacity
+                    testID={`offer-decline-${offer.deliveryId}`}
+                    style={styles.offerDeclineBtn}
+                    onPress={() => void handleRejectOffer(offer)}
+                    disabled={rejectJobMutation.isPending}
+                  >
+                    <Text style={styles.offerDeclineText}>Decline</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    testID={`offer-accept-${offer.deliveryId}`}
+                    style={styles.offerAcceptBtn}
+                    onPress={() => void handleAcceptOffer(offer)}
+                    disabled={claimingJobId === offer.deliveryId}
+                  >
+                    <Text style={styles.offerAcceptText}>
+                      {claimingJobId === offer.deliveryId ? 'Accepting...' : 'Accept Now'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            );
+          })}
         </View>
       ) : null}
 
@@ -477,6 +613,99 @@ const styles = StyleSheet.create({
     fontSize: typography.fontSize.caption,
     fontWeight: '700',
     color: colors.brand[700],
+  },
+  offersSection: {
+    marginBottom: spacing.md,
+    gap: spacing.sm,
+  },
+  offerCard: {
+    backgroundColor: colors.brand[900],
+    borderRadius: radii.xl,
+    padding: spacing.md,
+    borderWidth: 1.5,
+    borderColor: colors.brand[500],
+  },
+  offerTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.xs,
+  },
+  offerBadgeText: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: colors.brand[200],
+    letterSpacing: 0.6,
+  },
+  offerTimerPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.accent.amberDark,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: radii.full,
+  },
+  offerTimerText: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: '#ffffff',
+  },
+  offerProgressTrack: {
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    overflow: 'hidden',
+    marginBottom: spacing.sm,
+  },
+  offerProgressFill: {
+    height: '100%',
+    backgroundColor: colors.accent.amber,
+  },
+  offerShopName: {
+    fontSize: typography.fontSize.subheading,
+    fontWeight: '800',
+    color: '#ffffff',
+  },
+  offerMeta: {
+    fontSize: typography.fontSize.caption,
+    color: colors.brand[100],
+    marginTop: 2,
+  },
+  offerPayout: {
+    fontSize: typography.fontSize.caption,
+    fontWeight: '800',
+    color: '#fde68a',
+    marginTop: 6,
+  },
+  offerActions: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginTop: spacing.md,
+  },
+  offerDeclineBtn: {
+    flex: 1,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    paddingVertical: 11,
+    borderRadius: radii.md,
+    alignItems: 'center',
+  },
+  offerDeclineText: {
+    fontSize: typography.fontSize.caption,
+    fontWeight: '800',
+    color: '#ffffff',
+  },
+  offerAcceptBtn: {
+    flex: 2,
+    backgroundColor: colors.brand[500],
+    paddingVertical: 11,
+    borderRadius: radii.md,
+    alignItems: 'center',
+  },
+  offerAcceptText: {
+    fontSize: typography.fontSize.caption,
+    fontWeight: '900',
+    color: '#ffffff',
   },
   jobCard: {
     backgroundColor: '#ffffff',

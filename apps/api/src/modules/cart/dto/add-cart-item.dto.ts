@@ -7,6 +7,14 @@ export class AddCartItemDto {
   @IsUUID()
   shopProductId!: string;
 
+  @ApiPropertyOptional({
+    example: 'uuid-product-variant-here',
+    description: 'Optional product variant ID (e.g. 500g, 1kg, Large)',
+  })
+  @IsOptional()
+  @IsUUID()
+  variantId?: string;
+
   @ApiPropertyOptional({ example: 1, default: 1 })
   @IsOptional()
   @IsInt()

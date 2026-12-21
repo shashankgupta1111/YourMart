@@ -3,16 +3,20 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   SlidersHorizontal,
-  RefreshCw,
   CheckCircle2,
   XCircle,
-  AlertCircle,
   ShieldCheck,
   Smartphone,
   Save,
   AlertTriangle,
   Sparkles,
 } from 'lucide-react';
+import {
+  ErrorBanner,
+  PageHeader,
+  RefreshButton,
+  useToast,
+} from '../../components';
 import {
   FeatureFlagRecord,
   MobileAppVersionPolicyRecord,
@@ -22,6 +26,7 @@ import {
   updateAppVersionPolicy,
   updateFeatureFlag,
 } from '../../lib/api';
+import { extractErrorMessage } from '../../lib/helpers';
 
 interface PolicyDraft {
   latestVersion: string;
@@ -32,6 +37,36 @@ interface PolicyDraft {
   updateTitle: string;
   updateMessage: string;
 }
+
+interface FlagMeta {
+  category: 'Operations' | 'Payments & Checkout' | 'Discovery & Growth' | 'Auth & Engagement';
+  dangerWhenEnabled?: boolean;
+}
+
+const FLAG_META: Record<string, FlagMeta> = {
+  maintenance_mode: { category: 'Operations', dangerWhenEnabled: true },
+  order_cancellation_enabled: { category: 'Operations' },
+  live_tracking_enabled: { category: 'Operations' },
+  auto_dispatch_enabled: { category: 'Operations' },
+  cod_enabled: { category: 'Payments & Checkout' },
+  online_payments_enabled: { category: 'Payments & Checkout' },
+  coupons_enabled: { category: 'Payments & Checkout' },
+  cod_floating_cash_limit_enabled: { category: 'Payments & Checkout' },
+  shop_discovery_radius_km: { category: 'Discovery & Growth' },
+  vendor_self_registration_enabled: { category: 'Discovery & Growth' },
+  delivery_partner_registration_enabled: { category: 'Discovery & Growth' },
+  one_tap_reorder_enabled: { category: 'Discovery & Growth' },
+  product_variants_enabled: { category: 'Discovery & Growth' },
+  google_login_enabled: { category: 'Auth & Engagement' },
+  ratings_reviews_enabled: { category: 'Auth & Engagement' },
+};
+
+const CATEGORY_ORDER: FlagMeta['category'][] = [
+  'Operations',
+  'Payments & Checkout',
+  'Discovery & Growth',
+  'Auth & Engagement',
+];
 
 function toDraft(record: MobileAppVersionPolicyRecord): PolicyDraft {
   return {
@@ -46,14 +81,15 @@ function toDraft(record: MobileAppVersionPolicyRecord): PolicyDraft {
 }
 
 export default function FeatureFlagsPage() {
+  const toast = useToast();
   const [flags, setFlags] = useState<FeatureFlagRecord[]>([]);
+  const [flagValueDrafts, setFlagValueDrafts] = useState<Record<string, string>>({});
   const [policies, setPolicies] = useState<MobileAppVersionPolicyRecord[]>([]);
   const [drafts, setDrafts] = useState<Record<string, PolicyDraft>>({});
   const [loading, setLoading] = useState(true);
   const [updatingKey, setUpdatingKey] = useState<string | null>(null);
   const [savingPlatform, setSavingPlatform] = useState<MobilePlatform | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const loadSettings = useCallback(async () => {
     setLoading(true);
@@ -64,6 +100,15 @@ export default function FeatureFlagsPage() {
         listAppVersionPolicies(),
       ]);
       setFlags(flagData);
+      const nextFlagValues: Record<string, string> = {};
+      for (const f of flagData) {
+        if (f.value !== undefined && f.value !== null) {
+          nextFlagValues[f.key] = f.value;
+        } else if (f.key === 'shop_discovery_radius_km') {
+          nextFlagValues[f.key] = '10';
+        }
+      }
+      setFlagValueDrafts(nextFlagValues);
       setPolicies(policyData);
       const nextDrafts: Record<string, PolicyDraft> = {};
       for (const p of policyData) {
@@ -71,7 +116,7 @@ export default function FeatureFlagsPage() {
       }
       setDrafts(nextDrafts);
     } catch (err) {
-      setError((err as Error).message || 'Failed to load platform settings.');
+      setError(extractErrorMessage(err, 'Failed to load platform settings.'));
     } finally {
       setLoading(false);
     }
@@ -83,17 +128,41 @@ export default function FeatureFlagsPage() {
 
   async function handleToggle(flag: FeatureFlagRecord) {
     setUpdatingKey(flag.key);
-    setError(null);
-    setSuccessMessage(null);
     try {
       const nextValue = !flag.enabled;
       const updated = await updateFeatureFlag(flag.key, nextValue);
       setFlags((prev) => prev.map((item) => (item.key === updated.key ? updated : item)));
-      setSuccessMessage(
+      toast.success(
         `${updated.name} is now ${updated.enabled ? 'ENABLED' : 'DISABLED'} across Admin and Mobile apps.`,
       );
     } catch (err) {
-      setError((err as Error).message || 'Failed to update feature flag.');
+      toast.error(extractErrorMessage(err, 'Failed to update feature flag.'));
+    } finally {
+      setUpdatingKey(null);
+    }
+  }
+
+  async function handleSaveFlagValue(flag: FeatureFlagRecord, overrideValue?: string) {
+    const rawValue = (overrideValue ?? flagValueDrafts[flag.key] ?? flag.value ?? '').trim();
+    if (flag.key === 'shop_discovery_radius_km') {
+      const parsed = Number(rawValue);
+      if (!rawValue || !Number.isFinite(parsed) || parsed < 0.5 || parsed > 20000) {
+        toast.warning('Shop visibility radius must be a number between 0.5 and 20,000 km.');
+        return;
+      }
+    }
+    setUpdatingKey(flag.key);
+    try {
+      const updated = await updateFeatureFlag(flag.key, flag.enabled, rawValue);
+      setFlags((prev) => prev.map((item) => (item.key === updated.key ? updated : item)));
+      if (updated.value !== undefined && updated.value !== null) {
+        setFlagValueDrafts((prev) => ({ ...prev, [updated.key]: updated.value ?? '' }));
+      }
+      toast.success(
+        `${updated.name} updated to ${updated.value ?? rawValue} km (${updated.enabled ? 'ENABLED' : 'DISABLED'}).`,
+      );
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Failed to save feature flag value.'));
     } finally {
       setUpdatingKey(null);
     }
@@ -122,8 +191,6 @@ export default function FeatureFlagsPage() {
     if (!draft) return;
 
     setSavingPlatform(platform);
-    setError(null);
-    setSuccessMessage(null);
     try {
       const updated = await updateAppVersionPolicy(platform, {
         latestVersion: draft.latestVersion.trim(),
@@ -141,61 +208,26 @@ export default function FeatureFlagsPage() {
         ...prev,
         [updated.platform]: toDraft(updated),
       }));
-      setSuccessMessage(
+      toast.success(
         `${platform === 'android' ? 'Android' : 'iOS'} update policy saved (Latest v${updated.latestVersion}, Min v${updated.minSupportedVersion}).`,
       );
     } catch (err) {
-      setError((err as Error).message || `Failed to save ${platform} update policy.`);
+      toast.error(extractErrorMessage(err, `Failed to save ${platform} update policy.`));
     } finally {
       setSavingPlatform(null);
     }
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <SlidersHorizontal className="w-6 h-6 text-brand-600" />
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-              Platform Settings &amp; App Updates
-            </h1>
-          </div>
-          <p className="text-sm text-slate-500 mt-1">
-            Control feature flags, soft updates, and mandatory force updates across the Mobile App.
-          </p>
-        </div>
+    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6">
+      <PageHeader
+        title="Platform Settings & App Updates"
+        description="Control feature flags, soft updates, and mandatory force updates across the Mobile App."
+        icon={<SlidersHorizontal className="w-6 h-6 text-brand-600 shrink-0" />}
+        actions={<RefreshButton loading={loading} onClick={() => void loadSettings()} />}
+      />
 
-        <button
-          type="button"
-          onClick={() => void loadSettings()}
-          disabled={loading}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          Refresh
-        </button>
-      </div>
-
-      {error && (
-        <div
-          role="alert"
-          className="flex items-center gap-2.5 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm"
-        >
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {successMessage && (
-        <div
-          role="status"
-          className="flex items-center gap-2.5 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm"
-        >
-          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
-          <span>{successMessage}</span>
-        </div>
-      )}
+      {error && <ErrorBanner message={error} onRetry={() => void loadSettings()} />}
 
       {/* Mobile App Force & Soft Update Control */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
@@ -217,7 +249,7 @@ export default function FeatureFlagsPage() {
             Loading mobile version policies...
           </div>
         ) : (
-          <div className="p-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
             {policies.map((policy) => {
               const platform = policy.platform;
               const draft = drafts[platform] ?? toDraft(policy);
@@ -229,7 +261,7 @@ export default function FeatureFlagsPage() {
                   key={platform}
                   className="rounded-xl border border-slate-200 bg-slate-50/40 p-5 space-y-4"
                 >
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h3 className="text-base font-bold text-slate-900">{label}</h3>
                       <p className="text-xs text-slate-500">
@@ -255,7 +287,7 @@ export default function FeatureFlagsPage() {
                   </div>
 
                   {/* Version Inputs */}
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
                         Latest Version (Soft)
@@ -421,13 +453,13 @@ export default function FeatureFlagsPage() {
 
       {/* Feature Flags Card */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
+        <div className="px-4 sm:px-6 py-4 border-b border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <h2 className="text-sm font-semibold text-slate-800">
-            Authentication &amp; Platform Feature Flags
+            Platform Feature Toggles ({flags.length})
           </h2>
           <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
             <ShieldCheck className="w-3.5 h-3.5 text-brand-600" />
-            Every change is recorded in Audit Trail
+            Every change is live &amp; recorded in Audit Trail
           </span>
         </div>
 
@@ -441,46 +473,128 @@ export default function FeatureFlagsPage() {
           </div>
         ) : (
           <div className="divide-y divide-slate-200">
-            {flags.map((flag) => {
-              const isBusy = updatingKey === flag.key;
-              return (
-                <div
-                  key={flag.key}
-                  className="p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
-                >
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-base font-semibold text-slate-900">
-                        {flag.name}
-                      </span>
-                      <code className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-xs font-mono">
-                        {flag.key}
-                      </code>
-                      <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                          flag.enabled
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-slate-100 text-slate-600'
-                        }`}
-                      >
-                        {flag.enabled ? (
-                          <>
-                            <CheckCircle2 className="w-3 h-3" />
-                            Enabled
-                          </>
-                        ) : (
-                          <>
-                            <XCircle className="w-3 h-3" />
-                            Disabled
-                          </>
+            {[...flags]
+              .sort((a, b) => {
+                const catA = CATEGORY_ORDER.indexOf(
+                  FLAG_META[a.key]?.category ?? 'Auth & Engagement',
+                );
+                const catB = CATEGORY_ORDER.indexOf(
+                  FLAG_META[b.key]?.category ?? 'Auth & Engagement',
+                );
+                if (catA !== catB) return catA - catB;
+                return a.name.localeCompare(b.name);
+              })
+              .map((flag) => {
+                const isBusy = updatingKey === flag.key;
+                const meta = FLAG_META[flag.key];
+                const isDangerActive = Boolean(meta?.dangerWhenEnabled && flag.enabled);
+                return (
+                  <div
+                    key={flag.key}
+                    className={`p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 ${
+                      isDangerActive ? 'bg-rose-50/60' : ''
+                    }`}
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {meta?.category && (
+                          <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold uppercase tracking-wider">
+                            {meta.category}
+                          </span>
                         )}
-                      </span>
-                    </div>
+                        <span className="text-base font-semibold text-slate-900">
+                          {flag.name}
+                        </span>
+                        <code className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-xs font-mono">
+                          {flag.key}
+                        </code>
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                            isDangerActive
+                              ? 'bg-rose-100 text-rose-800'
+                              : flag.enabled
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {flag.enabled ? (
+                            <>
+                              <CheckCircle2 className="w-3 h-3" />
+                              {isDangerActive ? 'Active (Orders Paused)' : 'Enabled'}
+                            </>
+                          ) : (
+                            <>
+                              <XCircle className="w-3 h-3" />
+                              Disabled
+                            </>
+                          )}
+                        </span>
+                      </div>
                     {flag.description && (
                       <p className="text-sm text-slate-600 max-w-2xl">
                         {flag.description}
                       </p>
                     )}
+
+                    {flag.key === 'shop_discovery_radius_km' && (
+                      <div className="pt-2 flex flex-wrap items-center gap-2.5">
+                        <label
+                          htmlFor="shop-discovery-radius-input"
+                          className="text-xs font-semibold text-slate-700"
+                        >
+                          Max Distance (km):
+                        </label>
+                        <input
+                          id="shop-discovery-radius-input"
+                          type="number"
+                          min={0.5}
+                          max={20000}
+                          step={0.5}
+                          value={flagValueDrafts[flag.key] ?? flag.value ?? '10'}
+                          onChange={(e) =>
+                            setFlagValueDrafts((prev) => ({
+                              ...prev,
+                              [flag.key]: e.target.value,
+                            }))
+                          }
+                          disabled={isBusy}
+                          className="w-28 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-900 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
+                        />
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleSaveFlagValue(flag)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-600 text-white text-xs font-semibold hover:bg-brand-700 disabled:opacity-60"
+                        >
+                          <Save className="w-3.5 h-3.5" />
+                          Save Radius
+                        </button>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {['5', '10', '20', '50', '500', '3000'].map((preset) => (
+                            <button
+                              key={preset}
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => {
+                                setFlagValueDrafts((prev) => ({
+                                  ...prev,
+                                  [flag.key]: preset,
+                                }));
+                                void handleSaveFlagValue(flag, preset);
+                              }}
+                              className={`px-2 py-1 rounded-md text-xs font-semibold border transition-colors ${
+                                (flagValueDrafts[flag.key] ?? flag.value ?? '10') === preset
+                                  ? 'bg-brand-50 border-brand-400 text-brand-700'
+                                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                              }`}
+                            >
+                              {preset} km
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
                     <p className="text-xs text-slate-400">
                       Last updated: {new Date(flag.updatedAt).toLocaleString()}
                     </p>

@@ -329,6 +329,17 @@ describe('Delivery Partner Store, API & Screen Flows', () => {
       isFetching: false,
       refetch: jest.fn(),
     } as unknown as ReturnType<typeof deliveryQueries.useAvailableJobsQuery>);
+    jest.spyOn(deliveryQueries, 'usePendingOffersQuery').mockReturnValue({
+      data: [],
+      isLoading: false,
+      isError: false,
+      isFetching: false,
+      refetch: jest.fn(),
+    } as unknown as ReturnType<typeof deliveryQueries.usePendingOffersQuery>);
+    jest.spyOn(deliveryQueries, 'useRejectJobMutation').mockReturnValue({
+      mutateAsync: jest.fn(),
+      isPending: false,
+    } as unknown as ReturnType<typeof deliveryQueries.useRejectJobMutation>);
 
     const harness = createStatefulHarness(() =>
       JobsFeedScreen({
@@ -399,6 +410,17 @@ describe('Delivery Partner Store, API & Screen Flows', () => {
       isFetching: false,
       refetch: jest.fn(),
     } as unknown as ReturnType<typeof deliveryQueries.useAvailableJobsQuery>);
+    jest.spyOn(deliveryQueries, 'usePendingOffersQuery').mockReturnValue({
+      data: [],
+      isLoading: false,
+      isError: false,
+      isFetching: false,
+      refetch: jest.fn(),
+    } as unknown as ReturnType<typeof deliveryQueries.usePendingOffersQuery>);
+    jest.spyOn(deliveryQueries, 'useRejectJobMutation').mockReturnValue({
+      mutateAsync: jest.fn(),
+      isPending: false,
+    } as unknown as ReturnType<typeof deliveryQueries.useRejectJobMutation>);
 
     const harness = createStatefulHarness(() =>
       JobsFeedScreen({

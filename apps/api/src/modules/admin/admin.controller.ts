@@ -157,7 +157,7 @@ export class AdminController {
     @CurrentUser('sub') adminId: string,
     @Body() dto: UpdateFeatureFlagDto,
   ) {
-    return await this.featureFlagsService.updateFlag(adminId, key, dto.enabled);
+    return await this.featureFlagsService.updateFlag(adminId, key, dto.enabled, dto.value);
   }
 
   @Get('app-versions')

@@ -87,8 +87,11 @@ export class InventoryService {
     items: { shopProductId: string; quantity: number }[],
     externalTx?: Prisma.TransactionClient,
   ): Promise<boolean> {
+    const sortedItems = [...items].sort((a, b) =>
+      a.shopProductId.localeCompare(b.shopProductId),
+    );
     const execute = async (tx: Prisma.TransactionClient) => {
-      for (const item of items) {
+      for (const item of sortedItems) {
         // Atomic single-query conditional decrement
         const rowsAffected: number = await tx.$executeRaw`
           UPDATE inventory
@@ -133,8 +136,11 @@ export class InventoryService {
     items: { shopProductId: string; quantity: number }[],
     externalTx?: Prisma.TransactionClient,
   ): Promise<boolean> {
+    const sortedItems = [...items].sort((a, b) =>
+      a.shopProductId.localeCompare(b.shopProductId),
+    );
     const execute = async (tx: Prisma.TransactionClient) => {
-      for (const item of items) {
+      for (const item of sortedItems) {
         await tx.$executeRaw`
           UPDATE inventory
           SET 
@@ -162,8 +168,11 @@ export class InventoryService {
     items: { shopProductId: string; quantity: number }[],
     externalTx?: Prisma.TransactionClient,
   ): Promise<boolean> {
+    const sortedItems = [...items].sort((a, b) =>
+      a.shopProductId.localeCompare(b.shopProductId),
+    );
     const execute = async (tx: Prisma.TransactionClient) => {
-      for (const item of items) {
+      for (const item of sortedItems) {
         await tx.$executeRaw`
           UPDATE inventory
           SET 
@@ -191,8 +200,11 @@ export class InventoryService {
     items: { shopProductId: string; quantity: number }[],
     externalTx?: Prisma.TransactionClient,
   ): Promise<boolean> {
+    const sortedItems = [...items].sort((a, b) =>
+      a.shopProductId.localeCompare(b.shopProductId),
+    );
     const execute = async (tx: Prisma.TransactionClient) => {
-      for (const item of items) {
+      for (const item of sortedItems) {
         await tx.$executeRaw`
           UPDATE inventory
           SET 

@@ -9,16 +9,20 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import { UserRole } from '@yourmart/shared-types';
 import { CartService } from './cart.service';
 import { AddCartItemDto } from './dto/add-cart-item.dto';
 import { UpdateCartItemDto } from './dto/update-cart-item.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
 import { ResourceOwnershipGuard } from '../auth/guards/resource-ownership.guard';
 
 @ApiTags('Cart Operations')
 @Controller('cart')
-@UseGuards(JwtAuthGuard, ResourceOwnershipGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, ResourceOwnershipGuard)
+@Roles(UserRole.CUSTOMER)
 @ApiBearerAuth()
 export class CartController {
   constructor(private readonly cartService: CartService) {}

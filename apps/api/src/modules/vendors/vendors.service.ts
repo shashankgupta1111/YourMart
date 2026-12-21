@@ -4,9 +4,14 @@ import {
   ConflictException,
   BadRequestException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../core/database/prisma.service';
+import {
+  FEATURE_FLAG_KEYS,
+  FeatureFlagsService,
+} from '../auth/feature-flags.service';
 import { RegisterVendorDto } from './dto/register-vendor.dto';
 import { UpdateVendorDto } from './dto/update-vendor.dto';
 import { UploadDocumentDto } from './dto/upload-document.dto';
@@ -18,7 +23,10 @@ import { UserRole, VerificationStatus } from '@yourmart/shared-types';
 export class VendorsService {
   private readonly logger = new Logger(VendorsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly featureFlagsService?: FeatureFlagsService,
+  ) {}
 
   /**
    * Register business details for a vendor onboarding application
@@ -46,6 +54,13 @@ export class VendorsService {
         },
         include: { documents: true },
       });
+    }
+
+    if (!existing) {
+      await this.featureFlagsService?.assertEnabled(
+        FEATURE_FLAG_KEYS.VENDOR_SELF_REGISTRATION_ENABLED,
+        'New vendor self-registration is currently paused by administration.',
+      );
     }
 
     return await this.prisma.vendor.create({

@@ -13,6 +13,8 @@ export const CUSTOMER_CART_STORAGE_KEY = 'yourmart:customer:cart:v1';
 
 export interface LocalCartItemInput {
   shopProductId: string;
+  variantId?: string | null;
+  variantName?: string | null;
   productName: string;
   brand?: string | null;
   image?: string | null;
@@ -150,18 +152,22 @@ export const useCustomerCartStore = create<CustomerCartState>((set, get) => ({
     const baseItems =
       state.shop && state.shop.id !== shop.id ? [] : [...state.items];
 
+    const normalizedVariantId = item.variantId ?? null;
     const existingIdx = baseItems.findIndex(
-      (existing) => existing.shopProductId === item.shopProductId,
+      (existing) =>
+        existing.shopProductId === item.shopProductId &&
+        (existing.variantId ?? null) === normalizedVariantId,
     );
 
     const existing = existingIdx >= 0 ? baseItems[existingIdx] : undefined;
     if (existing) {
-      const nextQty = Math.min(
-        existing.quantity + safeQty,
-        Math.max(item.availableStock, existing.quantity + safeQty),
-      );
+      const maxAllowed =
+        item.availableStock > 0 ? item.availableStock : existing.quantity + safeQty;
+      const nextQty = Math.min(existing.quantity + safeQty, maxAllowed);
       baseItems[existingIdx] = {
         ...existing,
+        variantId: normalizedVariantId,
+        variantName: item.variantName ?? existing.variantName ?? null,
         quantity: nextQty,
         unitPrice: item.unitPrice,
         totalItemPrice: Number((item.unitPrice * nextQty).toFixed(2)),
@@ -169,9 +175,14 @@ export const useCustomerCartStore = create<CustomerCartState>((set, get) => ({
         inStock: item.availableStock >= nextQty,
       };
     } else {
+      const localItemKey = normalizedVariantId
+        ? `${item.shopProductId}:${normalizedVariantId}`
+        : item.shopProductId;
       const nextItem: ServerCartItem = {
-        id: item.shopProductId,
+        id: localItemKey,
         shopProductId: item.shopProductId,
+        variantId: normalizedVariantId,
+        variantName: item.variantName ?? null,
         productName: item.productName,
         brand: item.brand ?? null,
         image: item.image ?? null,

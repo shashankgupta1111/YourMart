@@ -201,6 +201,7 @@ export interface FeatureFlagRecord {
   name: string;
   description: string | null;
   enabled: boolean;
+  value?: string | null;
   updatedById: string | null;
   createdAt: string;
   updatedAt: string;
@@ -257,10 +258,11 @@ export async function listFeatureFlags(): Promise<FeatureFlagRecord[]> {
 export async function updateFeatureFlag(
   key: string,
   enabled: boolean,
+  value?: string,
 ): Promise<FeatureFlagRecord> {
   return fetchWithAuth<FeatureFlagRecord>(`/admin/feature-flags/${encodeURIComponent(key)}`, {
     method: 'PUT',
-    body: JSON.stringify({ enabled }),
+    body: JSON.stringify(value !== undefined ? { enabled, value } : { enabled }),
   });
 }
 
@@ -283,4 +285,98 @@ export async function updateAppVersionPolicy(
 
 export async function adminGetMe(): Promise<{ user: AdminUserProfile }> {
   return fetchWithAuth<{ user: AdminUserProfile }>('/admin/auth/me');
+}
+
+export interface AdminPayoutLedgerEntry {
+  id: string;
+  recipientType: 'VENDOR' | 'DELIVERY_PARTNER';
+  vendorId?: string | null;
+  partnerId?: string | null;
+  orderId: string;
+  grossAmount: string | number;
+  commissionAmount: string | number;
+  taxWithheld: string | number;
+  netPayout: string | number;
+  status: 'PENDING' | 'PROCESSING' | 'PAID' | 'FAILED';
+  settlementRef?: string | null;
+  settledAt?: string | null;
+  createdAt: string;
+  vendor?: { id: string; businessName: string; ownerName: string } | null;
+  partner?: {
+    id: string;
+    vehicleType?: string | null;
+    user?: { name?: string | null; phone?: string | null } | null;
+  } | null;
+  order?: { id: string; orderNumber: string; totalAmount: string | number } | null;
+}
+
+export interface AdminPayoutsListResponse {
+  summary: {
+    pendingTotal: number;
+    paidTotal: number;
+    commissionTotal: number;
+  };
+  items: AdminPayoutLedgerEntry[];
+  meta: ApiMeta;
+}
+
+export interface AdminCodFloatingPartner {
+  partnerId: string;
+  name: string;
+  phone: string;
+  vehicleType?: string | null;
+  isOnline: boolean;
+  floatingCashBalance: number;
+  floatingCashLimit: number;
+  codLimitExceeded: boolean;
+}
+
+export interface AdminCodFloatingResponse {
+  summary: {
+    totalFloatingCash: number;
+    overLimitCount: number;
+    partnerCount: number;
+  };
+  items: AdminCodFloatingPartner[];
+}
+
+export async function listAdminPayouts(params?: {
+  recipientType?: string;
+  status?: string;
+  page?: number;
+  limit?: number;
+}): Promise<AdminPayoutsListResponse> {
+  const qs = new URLSearchParams();
+  if (params?.recipientType) qs.set('recipientType', params.recipientType);
+  if (params?.status) qs.set('status', params.status);
+  if (params?.page) qs.set('page', String(params.page));
+  if (params?.limit) qs.set('limit', String(params.limit));
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return fetchWithAuth<AdminPayoutsListResponse>(`/admin/payouts${suffix}`);
+}
+
+export async function settleAdminPayouts(
+  entryIds: string[],
+  settlementRef: string,
+): Promise<{ settledCount: number; settlementRef: string; settledAt: string }> {
+  return fetchWithAuth('/admin/payouts/settle', {
+    method: 'POST',
+    body: JSON.stringify({ entryIds, settlementRef }),
+  });
+}
+
+export async function listAdminCodFloatingCash(): Promise<AdminCodFloatingResponse> {
+  return fetchWithAuth<AdminCodFloatingResponse>('/admin/payouts/cod-floating');
+}
+
+export async function recordAdminCodDeposit(payload: {
+  partnerId: string;
+  amount: number;
+  reference: string;
+  notes?: string;
+}): Promise<{ floatingCashBalance: number }> {
+  return fetchWithAuth('/admin/payouts/cod-deposit', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
 }

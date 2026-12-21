@@ -56,11 +56,89 @@ export function normalizePhoneNumber(rawPhone: string): string {
   return cleaned;
 }
 
+const INDIAN_MOBILE_REGEX = /^[6-9]\d{9}$/;
+
 /**
- * Generate human-readable order number (YM-YYYYMMDD-XXXX)
+ * Sanitize user-entered phone input to at most 10 digits, stripping non-digits
+ * and optional +91 / 0 prefixes when pasted.
+ */
+export function sanitizeIndianPhoneInput(rawPhone: string): string {
+  const digits = rawPhone.replace(/\D/g, '');
+  if (digits.length >= 12 && digits.startsWith('91')) {
+    return digits.slice(2, 12);
+  }
+  if (digits.length >= 11 && digits.startsWith('0')) {
+    return digits.slice(1, 11);
+  }
+  return digits.slice(0, 10);
+}
+
+export interface PhoneValidationResult {
+  normalized: string;
+  isValid: boolean;
+  error: string | null;
+}
+
+/**
+ * Validate an Indian 10-digit mobile number.
+ * In `live` mode, suppresses "empty" / "too short" errors while the user is still typing,
+ * but immediately flags an invalid starting digit (0-5).
+ */
+export function validateIndianPhoneInput(
+  rawPhone: string,
+  options?: { live?: boolean },
+): PhoneValidationResult {
+  const normalized = sanitizeIndianPhoneInput(rawPhone);
+  const live = options?.live === true;
+
+  if (normalized.length === 0) {
+    return {
+      normalized,
+      isValid: false,
+      error: live ? null : 'Please enter your 10-digit mobile number.',
+    };
+  }
+
+  if (!/^[6-9]/.test(normalized)) {
+    return {
+      normalized,
+      isValid: false,
+      error: 'Indian mobile numbers must start with 6, 7, 8, or 9.',
+    };
+  }
+
+  if (normalized.length < 10) {
+    return {
+      normalized,
+      isValid: false,
+      error: live ? null : `Mobile number must be 10 digits (${normalized.length}/10 entered).`,
+    };
+  }
+
+  if (!INDIAN_MOBILE_REGEX.test(normalized)) {
+    return {
+      normalized,
+      isValid: false,
+      error: 'Please enter a valid 10-digit Indian mobile number.',
+    };
+  }
+
+  return {
+    normalized,
+    isValid: true,
+    error: null,
+  };
+}
+
+/**
+ * Generate human-readable, collision-resistant order number (YM-YYYYMMDD-XXXXXX)
  */
 export function generateOrderNumber(): string {
   const date = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-  return `YM-${date}-${randomSuffix}`;
+  const timePart = (Date.now() % 1679616).toString(36).toUpperCase().padStart(4, '0').slice(-4);
+  const randPart = Math.floor(Math.random() * 1296)
+    .toString(36)
+    .toUpperCase()
+    .padStart(2, '0');
+  return `YM-${date}-${timePart}${randPart}`;
 }

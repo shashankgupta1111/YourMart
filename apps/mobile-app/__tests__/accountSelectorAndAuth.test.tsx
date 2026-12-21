@@ -1,6 +1,10 @@
 import React, { ReactElement, ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { UserRole } from '@yourmart/shared-types';
+import {
+  sanitizeIndianPhoneInput,
+  validateIndianPhoneInput,
+} from '@yourmart/shared-utils';
 import { mobileAuthService } from '../src/services/authService';
 import {
   clearApiClientCache,
@@ -329,6 +333,9 @@ describe('AccountSelector, Deep Linking & OTP Auth Service Flows', () => {
       findElements(phoneTree, (el) => el.props?.testID === 'phone-input').length,
     ).toBe(1);
     expect(
+      findElements(phoneTree, (el) => el.props?.testID === 'phone-digit-counter').length,
+    ).toBe(1);
+    expect(
       findElements(phoneTree, (el) => el.props?.testID === 'send-otp-button').length,
     ).toBe(1);
 
@@ -358,6 +365,38 @@ describe('AccountSelector, Deep Linking & OTP Auth Service Flows', () => {
     expect(
       findElements(otpTree, (el) => el.props?.testID === 'dev-otp-banner').length,
     ).toBe(1);
+  });
+
+  it('sanitizes and validates Indian phone numbers during entry and submission', () => {
+    expect(sanitizeIndianPhoneInput('+91 98765-43210')).toBe('9876543210');
+    expect(sanitizeIndianPhoneInput('09876543210')).toBe('9876543210');
+    expect(sanitizeIndianPhoneInput('98765abc43210999')).toBe('9876543210');
+
+    // Empty: silent while typing, error on submit
+    expect(validateIndianPhoneInput('', { live: true })).toEqual({
+      normalized: '',
+      isValid: false,
+      error: null,
+    });
+    expect(validateIndianPhoneInput('', { live: false }).error).toMatch(/10-digit/);
+
+    // Invalid starting digit (0-5): immediate error even in live mode
+    expect(validateIndianPhoneInput('5123', { live: true }).error).toMatch(/start with 6, 7, 8, or 9/);
+
+    // Incomplete valid prefix: silent while typing, error on submit
+    expect(validateIndianPhoneInput('98765', { live: true })).toEqual({
+      normalized: '98765',
+      isValid: false,
+      error: null,
+    });
+    expect(validateIndianPhoneInput('98765', { live: false }).error).toMatch(/10 digits/);
+
+    // Valid 10-digit Indian mobile number
+    expect(validateIndianPhoneInput('+91 9876543210', { live: false })).toEqual({
+      normalized: '9876543210',
+      isValid: true,
+      error: null,
+    });
   });
 
   it('renders reusable LoadingState, ErrorState, and EmptyState components cleanly', () => {

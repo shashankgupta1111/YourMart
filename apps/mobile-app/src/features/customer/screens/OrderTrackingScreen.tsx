@@ -17,11 +17,17 @@ import { EmptyState, ErrorState, Icon, LoadingState } from '../../../components'
 import { colors, radii, spacing, theme, typography } from '../../../theme';
 import { useCancelOrderMutation, useOrderDetailQuery, useOrderReviewQuery } from '../hooks/useCustomerQueries';
 import { OrderReviewModal } from '../components/OrderReviewModal';
+import { LiveRiderCoordinate, LiveTrackingMap } from '../components/LiveTrackingMap';
 import { StarRating } from '../../../components';
 import { useFeatureFlags } from '../../../hooks/useFeatureFlags';
 import { extractCustomerErrorMessage } from '../api/customerApi';
 import { CustomerFeatureStackParamList } from '../types';
-import { realtimeClient } from '../../../services/realtime';
+import {
+  DeliveryLocationUpdatedPayload,
+  REALTIME_EVENTS,
+  realtimeClient,
+} from '../../../services/realtime';
+import { GeoCoordinate } from '../../../services/geocoding';
 
 export interface OrderTrackingScreenProps {
   route: RouteProp<CustomerFeatureStackParamList, 'OrderTracking'>;
@@ -84,9 +90,16 @@ export function OrderTrackingScreen({ route, navigation }: OrderTrackingScreenPr
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelError, setCancelError] = useState<string | null>(null);
+  const [liveRiderPos, setLiveRiderPos] = useState<LiveRiderCoordinate | null>(null);
+  const [liveTrail, setLiveTrail] = useState<GeoCoordinate[]>([]);
+  const [liveEta, setLiveEta] = useState<{ etaMinutes: number | null; distanceRemainingKm: number | null }>({
+    etaMinutes: null,
+    distanceRemainingKm: null,
+  });
 
   const orderQuery = useOrderDetailQuery(orderId);
-  const { ratingsReviewsEnabled } = useFeatureFlags(UserRole.CUSTOMER);
+  const { ratingsReviewsEnabled, orderCancellationEnabled, liveTrackingEnabled } =
+    useFeatureFlags(UserRole.CUSTOMER);
   const isDelivered = orderQuery.data?.status === OrderStatus.DELIVERED;
   const reviewQuery = useOrderReviewQuery(orderId, isDelivered && ratingsReviewsEnabled);
   const cancelOrder = useCancelOrderMutation();
@@ -96,10 +109,45 @@ export function OrderTrackingScreen({ route, navigation }: OrderTrackingScreenPr
       return;
     }
     realtimeClient.subscribeOrder(orderId);
+    const unsubscribe = realtimeClient.onEvent((msg) => {
+      if (msg.event === REALTIME_EVENTS.DELIVERY_LOCATION_UPDATED) {
+        const payload = msg.data as unknown as DeliveryLocationUpdatedPayload;
+        const matchesOrder = payload.orderId === orderId;
+        const matchesDelivery =
+          Boolean(orderQuery.data?.delivery?.id) &&
+          payload.deliveryId === orderQuery.data?.delivery?.id;
+        if (
+          (matchesOrder || matchesDelivery) &&
+          Number.isFinite(Number(payload.latitude)) &&
+          Number.isFinite(Number(payload.longitude))
+        ) {
+          const nextCoord: LiveRiderCoordinate = {
+            latitude: Number(payload.latitude),
+            longitude: Number(payload.longitude),
+            heading: payload.heading ?? null,
+            updatedAt: payload.recordedAt ?? new Date().toISOString(),
+          };
+          setLiveRiderPos(nextCoord);
+          setLiveTrail((prev) => [...prev.slice(-24), { latitude: nextCoord.latitude, longitude: nextCoord.longitude }]);
+          if (payload.etaMinutes !== undefined || payload.distanceRemainingKm !== undefined) {
+            setLiveEta({
+              etaMinutes: payload.etaMinutes ?? null,
+              distanceRemainingKm: payload.distanceRemainingKm ?? null,
+            });
+          }
+        }
+      } else if (
+        msg.event === REALTIME_EVENTS.ORDER_STATUS_CHANGED &&
+        (msg.data as { orderId?: string }).orderId === orderId
+      ) {
+        void orderQuery.refetch();
+      }
+    });
     return () => {
+      unsubscribe();
       realtimeClient.unsubscribeOrder(orderId);
     };
-  }, [orderId]);
+  }, [orderId, orderQuery.data?.delivery?.id]);
 
   if (orderQuery.isLoading) {
     return <LoadingState message="Loading live order status..." />;
@@ -135,9 +183,62 @@ export function OrderTrackingScreen({ route, navigation }: OrderTrackingScreenPr
 
   const handoverOtp =
     order.deliveryOtp ??
+    order.delivery?.otp ??
     order.deliveryAssignment?.deliveryOtp ??
     order.deliveryAssignment?.otpCode ??
     null;
+
+  const shopLat = Number(order.shop?.latitude);
+  const shopLng = Number(order.shop?.longitude);
+  const shopCoordinate: GeoCoordinate | null =
+    Number.isFinite(shopLat) && Number.isFinite(shopLng)
+      ? { latitude: shopLat, longitude: shopLng }
+      : null;
+
+  const custLat = Number(order.address?.latitude);
+  const custLng = Number(order.address?.longitude);
+  const customerCoordinate: GeoCoordinate | null =
+    Number.isFinite(custLat) && Number.isFinite(custLng)
+      ? { latitude: custLat, longitude: custLng }
+      : null;
+
+  const assignedPartner = order.delivery?.assignments?.[0]?.partner ?? null;
+  const latestTrackingEvent = order.delivery?.trackingEvents?.[0] ?? null;
+  const fallbackRiderLat = Number(
+    latestTrackingEvent?.latitude ?? assignedPartner?.currentLat,
+  );
+  const fallbackRiderLng = Number(
+    latestTrackingEvent?.longitude ?? assignedPartner?.currentLng,
+  );
+  const riderCoordinate: LiveRiderCoordinate | null =
+    liveRiderPos ??
+    (Number.isFinite(fallbackRiderLat) && Number.isFinite(fallbackRiderLng)
+      ? {
+          latitude: fallbackRiderLat,
+          longitude: fallbackRiderLng,
+          heading: latestTrackingEvent?.heading ?? null,
+          updatedAt:
+            latestTrackingEvent?.createdAt ?? assignedPartner?.lastLocationAt ?? undefined,
+        }
+      : null);
+
+  const combinedTrail: GeoCoordinate[] =
+    liveTrail.length > 0
+      ? liveTrail
+      : (order.delivery?.trackingEvents ?? [])
+          .slice()
+          .reverse()
+          .map((evt) => ({
+            latitude: Number(evt.latitude),
+            longitude: Number(evt.longitude),
+          }))
+          .filter((pt) => Number.isFinite(pt.latitude) && Number.isFinite(pt.longitude));
+
+  const showLiveMap =
+    liveTrackingEnabled &&
+    !isTerminalCancelled &&
+    order.status !== OrderStatus.DELIVERED &&
+    Boolean(shopCoordinate || customerCoordinate || riderCoordinate);
 
   const handleConfirmCancel = async () => {
     setCancelError(null);
@@ -182,6 +283,27 @@ export function OrderTrackingScreen({ route, navigation }: OrderTrackingScreenPr
                 : 'Live status synced with shop & delivery partner'}
           </Text>
         </View>
+
+        {/* Live Map Tracking & Dynamic ETA */}
+        {showLiveMap ? (
+          <LiveTrackingMap
+            orderStatus={order.status}
+            shopName={order.shop?.name}
+            shopCoordinate={shopCoordinate}
+            customerCoordinate={customerCoordinate}
+            riderCoordinate={riderCoordinate}
+            trailCoordinates={combinedTrail}
+            etaMinutes={liveEta.etaMinutes}
+            distanceRemainingKm={liveEta.distanceRemainingKm}
+            riderName={assignedPartner?.user?.name ?? order.deliveryAssignment?.partner?.name ?? null}
+            riderVehicle={assignedPartner?.vehicleType ?? order.deliveryAssignment?.partner?.vehicleType ?? null}
+            riderRating={
+              assignedPartner?.averageRating !== null && assignedPartner?.averageRating !== undefined
+                ? Number(assignedPartner.averageRating)
+                : null
+            }
+          />
+        ) : null}
 
         {/* 6-Digit Handover OTP Card */}
         {handoverOtp && !isTerminalCancelled ? (
@@ -239,6 +361,7 @@ export function OrderTrackingScreen({ route, navigation }: OrderTrackingScreenPr
             <View key={item.id} style={styles.summaryRow}>
               <Text style={styles.itemText}>
                 {item.quantity} × {item.productName}
+                {item.variantName ? ` (${item.variantName})` : ''}
               </Text>
               <Text style={styles.itemPrice}>{formatCurrency(Number(item.totalPrice))}</Text>
             </View>
@@ -303,8 +426,8 @@ export function OrderTrackingScreen({ route, navigation }: OrderTrackingScreenPr
           </View>
         ) : null}
 
-        {/* Cancel Order Action (only while PENDING or ACCEPTED) */}
-        {canCancel ? (
+        {/* Cancel Order Action (only while PENDING or ACCEPTED and flag enabled) */}
+        {canCancel && orderCancellationEnabled ? (
           <View style={styles.card} testID="tracking-cancel-section">
             {!showCancelConfirm ? (
               <TouchableOpacity

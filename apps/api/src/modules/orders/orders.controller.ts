@@ -11,17 +11,20 @@ import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@ne
 import { OrdersService } from './orders.service';
 import { CurrentUser, AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
 import { ResourceOwnershipGuard } from '../auth/guards/resource-ownership.guard';
 import { OrderStatus, UserRole } from '@yourmart/shared-types';
 
 @ApiTags('Customer Orders')
 @Controller('orders')
-@UseGuards(JwtAuthGuard, ResourceOwnershipGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, ResourceOwnershipGuard)
 @ApiBearerAuth()
 export class OrdersController {
   constructor(private readonly ordersService: OrdersService) {}
 
   @Get()
+  @Roles(UserRole.CUSTOMER)
   @ApiOperation({ summary: 'List customer order history with pagination' })
   @ApiQuery({ name: 'page', required: false, example: 1 })
   @ApiQuery({ name: 'limit', required: false, example: 20 })
@@ -39,6 +42,7 @@ export class OrdersController {
   }
 
   @Get(':id')
+  @Roles(UserRole.CUSTOMER, UserRole.VENDOR, UserRole.DELIVERY_PARTNER, UserRole.ADMIN)
   @ApiOperation({ summary: 'Get order details, status history, and delivery assignment' })
   @ApiResponse({ status: 200, description: 'Order details' })
   @ApiResponse({ status: 403, description: 'Not authorized to view this order' })
@@ -52,6 +56,7 @@ export class OrdersController {
   }
 
   @Post(':id/cancel')
+  @Roles(UserRole.CUSTOMER)
   @ApiOperation({ summary: 'Customer cancels order (Allowed while PENDING or ACCEPTED, releases stock)' })
   @ApiResponse({ status: 200, description: 'Order cancelled and stock released' })
   async cancelOrder(
@@ -65,6 +70,23 @@ export class OrdersController {
       userId,
       'CUSTOMER',
       reason || 'Cancelled by customer',
+    );
+  }
+
+  @Post(':id/reorder')
+  @Roles(UserRole.CUSTOMER)
+  @ApiOperation({ summary: 'One-tap reorder: checks live stock/prices and repopulates cart' })
+  @ApiResponse({ status: 201, description: 'Cart repopulated with available items' })
+  @ApiResponse({ status: 409, description: 'Items out of stock or cart belongs to another shop' })
+  async reorder(
+    @Param('id') orderId: string,
+    @CurrentUser('sub') userId: string,
+    @Body('replaceExisting') replaceExisting?: boolean,
+  ) {
+    return await this.ordersService.reorderFromOrder(
+      userId,
+      orderId,
+      replaceExisting !== false,
     );
   }
 }

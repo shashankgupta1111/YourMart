@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import React, { useCallback, useState } from 'react';
 import { fetchWithAuth } from '../../lib/api';
-import { ErrorBanner } from '../../components/page-feedback';
+import { buildQueryString, extractListItems, useAdminQuery } from '../../lib/helpers';
+import { DataTableCard, ErrorBanner, PageHeader, RefreshButton } from '../../components';
 
 interface OrderItem {
   id: string;
@@ -18,75 +18,55 @@ interface OrderItem {
 }
 
 export default function OrdersAdminPage() {
-  const [orders, setOrders] = useState<OrderItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>('');
 
-  const loadOrders = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const url = statusFilter
-        ? `/admin/orders?status=${encodeURIComponent(statusFilter)}`
-        : '/admin/orders';
-      const res = await fetchWithAuth<{ items: OrderItem[] }>(url);
-      setOrders(res.items ?? []);
-    } catch (err) {
-      setError((err as Error).message || 'Failed to load orders.');
-    } finally {
-      setLoading(false);
-    }
+  const fetchOrders = useCallback(async () => {
+    const res = await fetchWithAuth<{ items: OrderItem[] }>(
+      `/admin/orders${buildQueryString({ status: statusFilter })}`,
+    );
+    return extractListItems(res);
   }, [statusFilter]);
 
-  useEffect(() => {
-    void loadOrders();
-  }, [loadOrders]);
+  const {
+    data: orders,
+    loading,
+    error,
+    reload: loadOrders,
+  } = useAdminQuery(fetchOrders, [], 'Failed to load orders.');
 
   return (
-    <div className="p-8 max-w-7xl mx-auto w-full space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Orders Governance</h1>
-          <p className="text-sm text-slate-500">
-            Live order fulfillment, payment settlement, and delivery tracking across all shops.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg shadow-xs text-slate-700 font-medium"
-          >
-            <option value="">All Statuses</option>
-            <option value="PENDING">PENDING</option>
-            <option value="ACCEPTED">ACCEPTED</option>
-            <option value="PREPARING">PREPARING</option>
-            <option value="READY_FOR_PICKUP">READY_FOR_PICKUP</option>
-            <option value="ASSIGNED">ASSIGNED</option>
-            <option value="PICKED_UP">PICKED_UP</option>
-            <option value="OUT_FOR_DELIVERY">OUT_FOR_DELIVERY</option>
-            <option value="DELIVERED">DELIVERED</option>
-            <option value="CANCELLED">CANCELLED</option>
-            <option value="REJECTED">REJECTED</option>
-          </select>
-
-          <button
-            type="button"
-            onClick={loadOrders}
-            disabled={loading}
-            className="flex items-center gap-2 px-3 py-2 text-sm font-medium bg-white border border-slate-300 rounded-lg hover:bg-slate-50 text-slate-700 shadow-xs disabled:opacity-50"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
-          </button>
-        </div>
-      </div>
+    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6">
+      <PageHeader
+        title="Orders Governance"
+        description="Live order fulfillment, payment settlement, and delivery tracking across all shops."
+        actions={
+          <>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg shadow-xs text-slate-700 font-medium"
+            >
+              <option value="">All Statuses</option>
+              <option value="PENDING">PENDING</option>
+              <option value="ACCEPTED">ACCEPTED</option>
+              <option value="PREPARING">PREPARING</option>
+              <option value="READY_FOR_PICKUP">READY_FOR_PICKUP</option>
+              <option value="ASSIGNED">ASSIGNED</option>
+              <option value="PICKED_UP">PICKED_UP</option>
+              <option value="OUT_FOR_DELIVERY">OUT_FOR_DELIVERY</option>
+              <option value="DELIVERED">DELIVERED</option>
+              <option value="CANCELLED">CANCELLED</option>
+              <option value="REJECTED">REJECTED</option>
+            </select>
+            <RefreshButton loading={loading} onClick={loadOrders} />
+          </>
+        }
+      />
 
       {error && <ErrorBanner message={error} onRetry={loadOrders} />}
 
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-        <table className="w-full text-left text-sm text-slate-600">
+      <DataTableCard>
+        <table className="w-full min-w-[720px] text-left text-sm text-slate-600">
           <thead className="bg-slate-50/70 border-b border-slate-200 text-xs uppercase font-semibold text-slate-500">
             <tr>
               <th className="px-6 py-4">Order ID &amp; Date</th>
@@ -153,7 +133,7 @@ export default function OrdersAdminPage() {
             )}
           </tbody>
         </table>
-      </div>
+      </DataTableCard>
     </div>
   );
 }

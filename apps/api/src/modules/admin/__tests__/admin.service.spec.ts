@@ -105,10 +105,13 @@ describe('AdminService', () => {
 
       const updated = await service.toggleUserStatus('admin-1', 'usr-1', false);
 
-      expect(mockPrisma.user.update).toHaveBeenCalledWith({
-        where: { id: 'usr-1' },
-        data: { isActive: false },
-      });
+      expect(mockPrisma.user.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'usr-1' },
+          data: { isActive: false },
+          select: expect.not.objectContaining({ passwordHash: true }),
+        }),
+      );
       expect(mockPrisma.auditLog.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
           action: 'USER_SUSPENDED',

@@ -79,6 +79,10 @@ You are the **Complete Engineering Team** for YourMart, an AI-first engineering 
   - Never trust frontend confirmation screens for payment status.
   - Payments are only marked `COMPLETED` upon cryptographically verifying the Razorpay webhook signature or verifying the order via server-to-server Razorpay API.
   - Record every webhook event ID in `payment_webhook_events` to enforce strict idempotency.
+- **Cryptography, Secrets & Rate Limiting**:
+  - Always use `crypto.randomInt()` / `crypto.randomBytes()` (never `Math.random()`) for login OTPs, delivery handover OTPs, and security tokens.
+  - Never hardcode release signing passwords (e.g. Android `build.gradle`), live API keys, or DB passwords in tracked files; fail fast in production if required secrets are missing.
+  - Enforce `@UseGuards(JwtAuthGuard, RolesGuard)` + `@Roles(...)` on every role-scoped controller (`/admin/*`, `/vendor/*`, `/delivery/*`), explicit `@RateLimit(...)` on all `@Public()` auth endpoints, and server-side `middleware.ts` auth checks in `apps/admin-panel`.
 
 ---
 
@@ -96,3 +100,12 @@ Every feature pull request or task implementation MUST satisfy:
 3. Unit and integration tests covering business logic pass (`pnpm test`).
 4. New API endpoints include OpenAPI/Swagger decorators and request validation DTOs.
 5. Critical workflows (order placement, payment webhook, delivery state machine) include automated test coverage.
+
+---
+
+## 8. Feature Toggles, Shared UI, Validation & Native Bridge Standards
+- **Super Admin Feature Toggles**: Platform-wide capabilities (`maintenance_mode`, `cod_enabled`, `online_payments_enabled`, `coupons_enabled`, `order_cancellation_enabled`, `shop_discovery_radius_km`, `vendor_self_registration_enabled`, `delivery_partner_registration_enabled`, `google_login_enabled`, `ratings_reviews_enabled`) live in `FeatureFlagsService` (`feature_flags` table with `enabled` + optional `value`), log every mutation to `AuditLog`, expose client flags via `/api/v1/auth/config`, and are enforced on both backend services (`@Optional() FeatureFlagsService`) and mobile/admin UI.
+- **Admin Panel Common Components & Toaster**: All pages in `apps/admin-panel` MUST use shared components from `src/components` (`PageHeader`, `RefreshButton`, `DataTableCard`, `StatusBadge`, `ErrorBanner`, and `useToast()` from `ToastProvider`). Never use native browser `alert()` dialogs. Keep all pages responsive (`p-4 sm:p-6 lg:p-8`, `flex-wrap` toolbars, `overflow-x-auto` tables, and `AdminShell` mobile slide-over drawer).
+- **Phone Number Entry Validation**: All Indian mobile number inputs (mobile app and admin panel) MUST sanitize non-digits and pasted `+91`/`0` prefixes and validate against `/^[6-9]\d{9}$/` using `sanitizeIndianPhoneInput()` and `validateIndianPhoneInput()` from `@yourmart/shared-utils`.
+- **Native Mobile GPS & Map Pin Accuracy**: React Native 0.74 does not include `navigator.geolocation`. Always use the native `DeviceLocation` bridge (`DeviceLocationModule.kt` / `DeviceLocationModule.m`), preserve user-pinned coordinates during reverse geocoding (`preserveCoordinate: true`), use stable tile keys (`${z}-${x}-${y}`), and anchor map pin tips at exact `(50%, 50%)`.
+- **Development CORS Preservation**: In `apps/api/src/main.ts`, non-production environments always merge `DEFAULT_DEV_CORS_ORIGINS` (`http://localhost:3000`, `http://127.0.0.1:3000`) with `CORS_ORIGINS`; production remains strictly limited to explicit `CORS_ORIGINS` without wildcards.

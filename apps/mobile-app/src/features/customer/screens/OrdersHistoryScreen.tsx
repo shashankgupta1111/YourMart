@@ -10,11 +10,12 @@ import { CompositeNavigationProp } from '@react-navigation/native';
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { OrderStatus } from '@yourmart/shared-types';
+import { OrderStatus, UserRole } from '@yourmart/shared-types';
 import { formatCurrency } from '@yourmart/shared-utils';
 import { EmptyState, ErrorState, LoadingState } from '../../../components';
 import { colors, radii, spacing, theme, typography } from '../../../theme';
-import { useCustomerOrdersQuery } from '../hooks/useCustomerQueries';
+import { useFeatureFlags } from '../../../hooks/useFeatureFlags';
+import { useCustomerOrdersQuery, useReorderMutation } from '../hooks/useCustomerQueries';
 import { extractCustomerErrorMessage } from '../api/customerApi';
 import { CustomerFeatureStackParamList, CustomerFeatureTabParamList } from '../types';
 
@@ -40,7 +41,31 @@ function getStatusBadgeStyle(status: OrderStatus): { bg: string; text: string } 
 export function OrdersHistoryScreen({ navigation }: OrdersHistoryScreenProps) {
   const insets = useSafeAreaInsets();
   const [page, setPage] = useState(1);
+  const [reorderNotice, setReorderNotice] = useState<string | null>(null);
+  const [reorderError, setReorderError] = useState<string | null>(null);
+  const [reorderingId, setReorderingId] = useState<string | null>(null);
   const ordersQuery = useCustomerOrdersQuery(page, 20);
+  const { oneTapReorderEnabled } = useFeatureFlags(UserRole.CUSTOMER);
+  const reorderMutation = useReorderMutation();
+
+  const handleReorder = async (orderId: string) => {
+    setReorderError(null);
+    setReorderNotice(null);
+    setReorderingId(orderId);
+    try {
+      const result = await reorderMutation.mutateAsync({ orderId, replaceExisting: true });
+      if (result.skippedItems.length > 0) {
+        setReorderNotice(
+          `Added ${result.addedItems.length} item(s). ${result.skippedItems.length} unavailable item(s) skipped.`,
+        );
+      }
+      navigation.navigate('Cart');
+    } catch (err) {
+      setReorderError(extractCustomerErrorMessage(err, 'Could not reorder items right now.'));
+    } finally {
+      setReorderingId(null);
+    }
+  };
 
   if (ordersQuery.isLoading) {
     return (
@@ -94,6 +119,18 @@ export function OrdersHistoryScreen({ navigation }: OrdersHistoryScreenProps) {
         </TouchableOpacity>
       </View>
 
+      {reorderNotice ? (
+        <View style={styles.noticeBanner} testID="reorder-notice-banner">
+          <Text style={styles.noticeBannerText}>{reorderNotice}</Text>
+        </View>
+      ) : null}
+
+      {reorderError ? (
+        <View style={styles.errorBanner} testID="reorder-error-banner">
+          <Text style={styles.errorBannerText}>{reorderError}</Text>
+        </View>
+      ) : null}
+
       {orders.map((order) => {
         const badge = getStatusBadgeStyle(order.status);
         const itemCount = order.items.reduce((sum, i) => sum + i.quantity, 0);
@@ -124,9 +161,23 @@ export function OrdersHistoryScreen({ navigation }: OrdersHistoryScreenProps) {
               <Text style={styles.itemMeta}>
                 {itemCount} {itemCount === 1 ? 'item' : 'items'} · {order.paymentStatus}
               </Text>
-              <Text style={styles.amount}>
-                {formatCurrency(Number(order.totalAmount))}
-              </Text>
+              <View style={styles.footerRight}>
+                <Text style={styles.amount}>
+                  {formatCurrency(Number(order.totalAmount))}
+                </Text>
+                {oneTapReorderEnabled ? (
+                  <TouchableOpacity
+                    style={styles.reorderBtn}
+                    disabled={reorderingId === order.id}
+                    onPress={() => void handleReorder(order.id)}
+                    testID={`order-reorder-btn-${order.id}`}
+                  >
+                    <Text style={styles.reorderBtnText}>
+                      {reorderingId === order.id ? 'Adding...' : 'Reorder'}
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
             </View>
           </TouchableOpacity>
         );
@@ -233,6 +284,50 @@ const styles = StyleSheet.create({
     fontSize: typography.fontSize.subheading,
     fontWeight: '800',
     color: colors.neutral[900],
+  },
+  footerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  reorderBtn: {
+    backgroundColor: colors.brand[50],
+    borderWidth: 1,
+    borderColor: colors.brand[300],
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radii.md,
+  },
+  reorderBtnText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: colors.brand[700],
+  },
+  noticeBanner: {
+    backgroundColor: colors.brand[50],
+    borderWidth: 1,
+    borderColor: colors.brand[200],
+    borderRadius: radii.md,
+    padding: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  noticeBannerText: {
+    fontSize: typography.fontSize.caption,
+    color: colors.brand[800],
+    fontWeight: '600',
+  },
+  errorBanner: {
+    backgroundColor: '#fef2f2',
+    borderWidth: 1,
+    borderColor: '#fecaca',
+    borderRadius: radii.md,
+    padding: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  errorBannerText: {
+    fontSize: typography.fontSize.caption,
+    color: colors.status.error,
+    fontWeight: '600',
   },
   paginationRow: {
     flexDirection: 'row',

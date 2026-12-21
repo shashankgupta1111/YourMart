@@ -15,10 +15,17 @@ import { InventoryService } from '../inventory/inventory.service';
 import { CheckoutService } from '../checkout/checkout.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import {
+  FEATURE_FLAG_KEYS,
+  FeatureFlagsService,
+} from '../auth/feature-flags.service';
+import { DeliveryService } from '../delivery/delivery.service';
+import { DeliveryDispatchService } from '../delivery/delivery-dispatch.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { STOCK_RESERVATION_TTL_MINUTES } from '@yourmart/shared-constants';
 import { generateOrderNumber } from '@yourmart/shared-utils';
 import {
+  DeliveryMode,
   OrderStatus,
   PaymentMethod,
   PaymentStatus,
@@ -50,12 +57,35 @@ export class OrdersService {
     @Optional() private readonly queueService?: QueueService,
     @Optional() private readonly realtimeService?: RealtimeService,
     @Optional() private readonly notificationsService?: NotificationsService,
+    @Optional() private readonly featureFlagsService?: FeatureFlagsService,
+    @Optional() @Inject(forwardRef(() => DeliveryService))
+    private readonly deliveryService?: DeliveryService,
+    @Optional() @Inject(forwardRef(() => DeliveryDispatchService))
+    private readonly deliveryDispatchService?: DeliveryDispatchService,
   ) {}
 
   /**
    * Create order from active cart: calculates final fees, atomically reserves inventory, snapshots items, clears cart
    */
   async createOrder(userId: string, dto: CreateOrderDto) {
+    await this.featureFlagsService?.assertNotEnabled(
+      FEATURE_FLAG_KEYS.MAINTENANCE_MODE,
+      'Platform is currently under scheduled maintenance. New orders are temporarily paused.',
+      { serviceUnavailable: true },
+    );
+
+    if (dto.paymentMethod === PaymentMethod.CASH_ON_DELIVERY) {
+      await this.featureFlagsService?.assertEnabled(
+        FEATURE_FLAG_KEYS.COD_ENABLED,
+        'Cash on Delivery is currently disabled. Please pay online.',
+      );
+    } else if (dto.paymentMethod === PaymentMethod.ONLINE_RAZORPAY) {
+      await this.featureFlagsService?.assertEnabled(
+        FEATURE_FLAG_KEYS.ONLINE_PAYMENTS_ENABLED,
+        'Online payments are temporarily disabled. Please use Cash on Delivery.',
+      );
+    }
+
     // 1. Calculate pricing breakdown and verify stock
     const calc = await this.checkoutService.calculatePreview(userId, {
       addressId: dto.addressId,
@@ -100,17 +130,31 @@ export class OrdersService {
         },
       });
 
-      // Step C: Create OrderItem historical snapshots
+      // Step C: Create OrderItem historical snapshots (including variant snapshot if selected)
       await tx.orderItem.createMany({
         data: calc.items.map((i) => ({
           orderId: order.id,
           shopProductId: i.shopProductId,
+          variantId: i.variantId ?? null,
+          variantName: i.variantName ?? null,
           productName: i.productName,
           unitPrice: i.unitPrice,
           quantity: i.quantity,
           totalPrice: i.totalPrice,
         })),
       });
+
+      // Step C2: Record coupon redemption if a coupon was applied
+      if (calc.appliedCoupon && tx.couponRedemption?.create) {
+        await tx.couponRedemption.create({
+          data: {
+            couponId: calc.appliedCoupon.id,
+            userId,
+            orderId: order.id,
+            discountAmount: calc.appliedCoupon.discountAmount,
+          },
+        });
+      }
 
       // Step D: Create OrderStatusHistory initial entry
       await tx.orderStatusHistory.create({
@@ -206,8 +250,22 @@ export class OrdersService {
     // Role authority checks
     if (nextStatus === OrderStatus.CANCELLED) {
       // Customer can cancel only while PENDING or ACCEPTED
-      if (actorRole === 'CUSTOMER' && order.userId !== actorId) {
-        throw new ForbiddenException('Cannot cancel an order belonging to another customer.');
+      if (actorRole === 'CUSTOMER') {
+        if (order.userId !== actorId) {
+          throw new ForbiddenException('Cannot cancel an order belonging to another customer.');
+        }
+        if (
+          currentStatus !== OrderStatus.PENDING &&
+          currentStatus !== OrderStatus.ACCEPTED
+        ) {
+          throw new ForbiddenException(
+            'Orders can only be cancelled while PENDING or ACCEPTED.',
+          );
+        }
+        await this.featureFlagsService?.assertEnabled(
+          FEATURE_FLAG_KEYS.ORDER_CANCELLATION_ENABLED,
+          'Self-service order cancellation is currently disabled. Please contact support.',
+        );
       }
     } else if (
       nextStatus === OrderStatus.ACCEPTED ||
@@ -297,6 +355,7 @@ export class OrdersService {
       vendorUserId: (order.shop as { vendor?: { userId?: string } } | null)?.vendor?.userId,
       previousStatus: currentStatus,
       nextStatus,
+      deliveryMode: order.deliveryMode as unknown as DeliveryMode,
       actorRole,
       reason,
     });
@@ -312,11 +371,58 @@ export class OrdersService {
       where: { id: orderId },
       include: {
         items: true,
-        shop: { select: { id: true, name: true, street: true, city: true, vendorId: true } },
+        shop: {
+          select: {
+            id: true,
+            name: true,
+            street: true,
+            city: true,
+            vendorId: true,
+            latitude: true,
+            longitude: true,
+          },
+        },
         user: { select: { id: true, name: true, phone: true } },
         address: true,
         payments: true,
         statusHistory: { orderBy: { createdAt: 'asc' } },
+        delivery: {
+          select: {
+            id: true,
+            status: true,
+            otp: true,
+            pickedUpAt: true,
+            deliveredAt: true,
+            assignments: {
+              where: { status: 'ACCEPTED' },
+              select: {
+                partner: {
+                  select: {
+                    id: true,
+                    userId: true,
+                    vehicleType: true,
+                    currentLat: true,
+                    currentLng: true,
+                    lastLocationAt: true,
+                    averageRating: true,
+                    user: { select: { name: true } },
+                  },
+                },
+              },
+            },
+            trackingEvents: {
+              orderBy: { createdAt: 'desc' },
+              take: 25,
+              select: {
+                id: true,
+                latitude: true,
+                longitude: true,
+                heading: true,
+                createdAt: true,
+              },
+            },
+          },
+        },
       },
     });
 
@@ -330,6 +436,18 @@ export class OrdersService {
     }
     if (role === UserRole.VENDOR && order.shop.vendorId !== userId) {
       throw new ForbiddenException('Access denied: This order was not placed with your shop');
+    }
+    if (role === UserRole.DELIVERY_PARTNER) {
+      const isAssignedDriver = Boolean(
+        order.delivery?.assignments?.some((a) => a.partner?.userId === userId),
+      );
+      if (!isAssignedDriver) {
+        throw new ForbiddenException('Access denied: You are not assigned to this delivery');
+      }
+      // Never expose delivery handover OTP to delivery partners
+      if (order.delivery) {
+        order.delivery.otp = null;
+      }
     }
 
     return order;
@@ -362,6 +480,148 @@ export class OrdersService {
         total,
         totalPages: Math.ceil(total / limit),
       },
+    };
+  }
+
+  /**
+   * One-Tap Reorder: checks current stock & live prices for a past order and repopulates the customer's cart
+   */
+  async reorderFromOrder(userId: string, orderId: string, replaceExisting = true) {
+    await this.featureFlagsService?.assertEnabled(
+      FEATURE_FLAG_KEYS.ONE_TAP_REORDER_ENABLED,
+      'One-tap reorder is currently disabled by administration.',
+    );
+
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      include: {
+        shop: true,
+        items: {
+          include: {
+            variant: true,
+            shopProduct: {
+              include: {
+                product: true,
+                inventory: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!order || order.userId !== userId) {
+      throw new NotFoundException(`Order ${orderId} not found`);
+    }
+
+    if (!order.shop.isOpen) {
+      throw new BadRequestException(
+        `"${order.shop.name}" is currently closed and not accepting orders.`,
+      );
+    }
+
+    const existingCart = await this.prisma.cart.findFirst({
+      where: { userId, items: { some: {} } },
+      include: { shop: { select: { name: true } } },
+    });
+
+    if (existingCart && existingCart.shopId !== order.shopId && !replaceExisting) {
+      throw new ConflictException({
+        code: 'CART_DIFFERENT_SHOP_CONFLICT',
+        message: `Your cart already has items from "${existingCart.shop.name}". Replace cart with items from "${order.shop.name}"?`,
+        existingShopName: existingCart.shop.name,
+        newShopName: order.shop.name,
+      });
+    }
+
+    const addedItems: Array<{
+      shopProductId: string;
+      variantId: string | null;
+      productName: string;
+      quantity: number;
+      currentPrice: number;
+    }> = [];
+    const skippedItems: Array<{
+      productName: string;
+      reason: string;
+    }> = [];
+    const priceChangedItems: Array<{
+      productName: string;
+      previousPrice: number;
+      currentPrice: number;
+    }> = [];
+
+    for (const item of order.items) {
+      const sp = item.shopProduct;
+      if (!sp || !sp.isActive) {
+        skippedItems.push({
+          productName: item.productName,
+          reason: 'No longer available',
+        });
+        continue;
+      }
+
+      const available = sp.inventory ? Math.max(sp.inventory.quantity, 0) : 0;
+      if (available <= 0) {
+        skippedItems.push({
+          productName: item.productName,
+          reason: 'Out of stock',
+        });
+        continue;
+      }
+
+      const quantityToAdd = Math.min(item.quantity, available);
+      const currentPrice = item.variant ? Number(item.variant.price) : Number(sp.price);
+      const previousPrice = Number(item.unitPrice);
+
+      if (Math.abs(currentPrice - previousPrice) >= 0.01) {
+        priceChangedItems.push({
+          productName: item.productName,
+          previousPrice,
+          currentPrice,
+        });
+      }
+
+      addedItems.push({
+        shopProductId: item.shopProductId,
+        variantId: item.variant ? item.variant.id : null,
+        productName: sp.product?.name ?? item.productName,
+        quantity: quantityToAdd,
+        currentPrice,
+      });
+    }
+
+    if (addedItems.length === 0) {
+      throw new ConflictException(
+        'None of the items from this order are currently in stock.',
+      );
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.cart.deleteMany({ where: { userId } });
+      const cart = await tx.cart.create({
+        data: { userId, shopId: order.shopId },
+      });
+      await tx.cartItem.createMany({
+        data: addedItems.map((item) => ({
+          cartId: cart.id,
+          shopProductId: item.shopProductId,
+          variantId: item.variantId,
+          quantity: item.quantity,
+        })),
+      });
+    });
+
+    this.logger.log(
+      `[REORDER] User ${userId} reordered ${addedItems.length} item(s) from order ${order.orderNumber} (skipped: ${skippedItems.length})`,
+    );
+
+    return {
+      shopId: order.shopId,
+      shopName: order.shop.name,
+      addedItems,
+      skippedItems,
+      priceChangedItems,
     };
   }
 
@@ -485,9 +745,30 @@ export class OrdersService {
     vendorUserId?: string;
     previousStatus: OrderStatus;
     nextStatus: OrderStatus;
+    deliveryMode?: DeliveryMode;
     actorRole: string;
     reason?: string;
   }): Promise<void> {
+    if (
+      params.nextStatus === OrderStatus.READY_FOR_PICKUP &&
+      params.deliveryMode === DeliveryMode.YOURMART_MANAGED &&
+      this.deliveryService &&
+      this.deliveryDispatchService
+    ) {
+      try {
+        const delivery = await this.deliveryService.createDeliveryForOrder(
+          params.orderId,
+          DeliveryMode.YOURMART_MANAGED,
+        );
+        await this.deliveryDispatchService.dispatchNextPartner(delivery.id);
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        this.logger.warn(
+          `Auto-dispatch trigger failed for order ${params.orderId}: ${message}`,
+        );
+      }
+    }
+
     if (
       params.nextStatus === OrderStatus.ACCEPTED ||
       params.nextStatus === OrderStatus.REJECTED ||

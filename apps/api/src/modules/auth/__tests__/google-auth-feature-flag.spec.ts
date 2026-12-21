@@ -1,4 +1,4 @@
-import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { UserRole } from '@yourmart/shared-types';
 import { FeatureFlagsService, FEATURE_FLAG_KEYS } from '../feature-flags.service';
 import { GoogleAuthService } from '../google-auth.service';
@@ -110,5 +110,70 @@ describe('FeatureFlagsService & Google Login Toggle', () => {
         }),
       }),
     );
+  });
+
+  it('validates and updates shop_discovery_radius_km feature flag value', async () => {
+    const mockPrisma = {
+      featureFlag: {
+        upsert: jest.fn().mockResolvedValue({}),
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'flag-radius',
+          key: FEATURE_FLAG_KEYS.SHOP_DISCOVERY_RADIUS_KM,
+          name: 'Shop Visibility Radius (km)',
+          enabled: true,
+          value: '10',
+        }),
+        update: jest.fn().mockResolvedValue({
+          id: 'flag-radius',
+          key: FEATURE_FLAG_KEYS.SHOP_DISCOVERY_RADIUS_KM,
+          name: 'Shop Visibility Radius (km)',
+          enabled: true,
+          value: '25',
+          updatedById: 'admin-1',
+        }),
+      },
+      auditLog: {
+        create: jest.fn().mockResolvedValue({}),
+      },
+    };
+
+    const service = new FeatureFlagsService(mockPrisma as never);
+
+    await expect(
+      service.updateFlag('admin-1', FEATURE_FLAG_KEYS.SHOP_DISCOVERY_RADIUS_KM, true, '25000'),
+    ).rejects.toThrow(BadRequestException);
+
+    const updated = await service.updateFlag(
+      'admin-1',
+      FEATURE_FLAG_KEYS.SHOP_DISCOVERY_RADIUS_KM,
+      true,
+      '25',
+    );
+    expect(updated.value).toBe('25');
+
+    const radiusConfig = await service.getShopDiscoveryRadiusConfig();
+    expect(radiusConfig).toEqual({ enabled: true, radiusKm: 25 });
+  });
+
+  it('exposes Phase 1 parity feature flags in getPublicAuthConfig with safe defaults', async () => {
+    const mockPrisma = {
+      featureFlag: {
+        findUnique: jest.fn().mockImplementation(async (args: { where: { key: string } }) => {
+          if (args.where.key === FEATURE_FLAG_KEYS.AUTO_DISPATCH_ENABLED) {
+            return { enabled: false, value: null };
+          }
+          return null;
+        }),
+      },
+    };
+
+    const service = new FeatureFlagsService(mockPrisma as never);
+    const config = await service.getPublicAuthConfig();
+
+    expect(config.liveTrackingEnabled).toBe(true);
+    expect(config.oneTapReorderEnabled).toBe(true);
+    expect(config.productVariantsEnabled).toBe(true);
+    expect(config.autoDispatchEnabled).toBe(false);
+    expect(config.codFloatingCashLimitEnabled).toBe(true);
   });
 });

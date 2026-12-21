@@ -13,8 +13,10 @@ import {
   LoadingState,
 } from '../../../components';
 import { colors, radii, spacing, theme, typography } from '../../../theme';
+import { UserRole } from '@yourmart/shared-types';
 import { extractDeliveryErrorMessage } from '../api/deliveryApi';
 import { useDeliveryEarningsQuery } from '../hooks/useDeliveryQueries';
+import { useFeatureFlags } from '../../../hooks/useFeatureFlags';
 
 function formatCurrencyInr(amount: number): string {
   return `₹${amount.toFixed(2)}`;
@@ -33,6 +35,7 @@ function formatTripTimestamp(iso?: string | null): string {
 
 export function EarningsScreen() {
   const earningsQuery = useDeliveryEarningsQuery(true);
+  const { codFloatingCashLimitEnabled } = useFeatureFlags(UserRole.DELIVERY_PARTNER);
 
   if (earningsQuery.isLoading) {
     return <LoadingState variant="skeleton" skeletonCount={3} />;
@@ -109,6 +112,62 @@ export function EarningsScreen() {
         </View>
       </View>
 
+      {/* COD Floating Cash Card */}
+      {codFloatingCashLimitEnabled && typeof summary.floatingCashBalance === 'number' ? (
+        <View
+          style={[
+            styles.card,
+            summary.codLimitExceeded && styles.codLimitCardWarn,
+          ]}
+          testID="cod-floating-cash-card"
+        >
+          <View style={styles.codHeaderRow}>
+            <Text style={styles.cardTitle}>COD Floating Cash</Text>
+            {summary.codLimitExceeded ? (
+              <View style={styles.codOverLimitPill}>
+                <Text style={styles.codOverLimitText}>LIMIT REACHED</Text>
+              </View>
+            ) : null}
+          </View>
+          <View style={styles.row}>
+            <Text style={styles.rowLabel}>Cash in Hand</Text>
+            <Text style={styles.rowVal}>
+              {formatCurrencyInr(summary.floatingCashBalance)}
+            </Text>
+          </View>
+          <View style={styles.row}>
+            <Text style={styles.rowLabel}>Floating Cash Limit</Text>
+            <Text style={styles.rowVal}>
+              {formatCurrencyInr(summary.floatingCashLimit ?? 2500)}
+            </Text>
+          </View>
+          <View style={styles.codProgressTrack}>
+            <View
+              style={[
+                styles.codProgressFill,
+                summary.codLimitExceeded && styles.codProgressFillWarn,
+                {
+                  width: `${Math.min(
+                    100,
+                    Math.max(
+                      0,
+                      ((summary.floatingCashBalance ?? 0) /
+                        Math.max(1, summary.floatingCashLimit ?? 2500)) *
+                        100,
+                    ),
+                  )}%`,
+                },
+              ]}
+            />
+          </View>
+          {summary.codLimitExceeded ? (
+            <Text style={styles.codWarnHint}>
+              Deposit collected COD cash via UPI/Bank to resume receiving COD orders.
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+
       {/* Recent Trip History */}
       <View style={styles.card}>
         <Text style={styles.cardTitle}>
@@ -158,6 +217,48 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: theme.surface.background,
+  },
+  codLimitCardWarn: {
+    borderColor: '#f59e0b',
+    backgroundColor: '#fffbeb',
+  },
+  codHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  codOverLimitPill: {
+    backgroundColor: '#fef2f2',
+    borderWidth: 1,
+    borderColor: '#fecaca',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radii.full,
+  },
+  codOverLimitText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: colors.status.error,
+  },
+  codProgressTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.neutral[200],
+    overflow: 'hidden',
+    marginTop: spacing.sm,
+  },
+  codProgressFill: {
+    height: '100%',
+    backgroundColor: colors.brand[600],
+  },
+  codProgressFillWarn: {
+    backgroundColor: colors.status.error,
+  },
+  codWarnHint: {
+    fontSize: 11,
+    color: colors.accent.amberDark,
+    fontWeight: '700',
+    marginTop: spacing.xs,
   },
   content: {
     padding: spacing.md,

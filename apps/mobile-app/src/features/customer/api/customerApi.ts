@@ -269,6 +269,8 @@ export interface CartShopSummary {
 export interface ServerCartItem {
   id: string;
   shopProductId: string;
+  variantId?: string | null;
+  variantName?: string | null;
   productName: string;
   brand?: string | null;
   image?: string | null;
@@ -290,6 +292,7 @@ export interface ServerCartResponse {
 
 export interface AddCartItemPayload {
   shopProductId: string;
+  variantId?: string;
   quantity?: number;
   replaceExisting?: boolean;
 }
@@ -331,10 +334,51 @@ export interface CheckoutPreviewPayload {
 
 export interface CheckoutPreviewItem {
   shopProductId: string;
+  variantId?: string | null;
+  variantName?: string | null;
   productName: string;
   unitPrice: number;
   quantity: number;
   totalPrice: number;
+}
+
+export interface AvailableCouponItem {
+  id: string;
+  code: string;
+  description?: string | null;
+  discountType: string;
+  discountValue: number;
+  minOrderValue: number;
+  maxDiscount?: number | null;
+  maxUsesPerUser?: number | null;
+  firstOrderOnly?: boolean;
+  shopId?: string | null;
+  validUntil: string;
+  eligible: boolean;
+  ineligibleReason?: string | null;
+  estimatedSavings: number;
+  remainingUsesForUser?: number | null;
+}
+
+export interface ReorderResponse {
+  shopId: string;
+  shopName: string;
+  addedItems: Array<{
+    shopProductId: string;
+    variantId?: string | null;
+    productName: string;
+    quantity: number;
+    currentPrice: number;
+  }>;
+  skippedItems: Array<{
+    productName: string;
+    reason: string;
+  }>;
+  priceChangedItems: Array<{
+    productName: string;
+    previousPrice: number;
+    currentPrice: number;
+  }>;
 }
 
 export interface CheckoutPreviewResponse {
@@ -391,6 +435,8 @@ export interface VerifyRazorpayPaymentResponse {
 export interface OrderItemDto {
   id: string;
   shopProductId: string;
+  variantId?: string | null;
+  variantName?: string | null;
   productName: string;
   unitPrice: number | string;
   quantity: number;
@@ -428,6 +474,39 @@ export interface OrderDeliveryAssignmentDto {
   } | null;
 }
 
+export interface OrderDeliveryTrackingPoint {
+  id: string;
+  latitude: number | string;
+  longitude: number | string;
+  heading?: number | null;
+  createdAt: string;
+}
+
+export interface OrderDeliveryPartnerSnapshot {
+  id: string;
+  userId?: string;
+  vehicleType?: string | null;
+  currentLat?: number | string | null;
+  currentLng?: number | string | null;
+  lastLocationAt?: string | null;
+  averageRating?: number | string | null;
+  user?: {
+    name?: string | null;
+  } | null;
+}
+
+export interface OrderDeliveryDetailDto {
+  id: string;
+  status: string;
+  otp?: string | null;
+  pickedUpAt?: string | null;
+  deliveredAt?: string | null;
+  assignments?: Array<{
+    partner?: OrderDeliveryPartnerSnapshot | null;
+  }>;
+  trackingEvents?: OrderDeliveryTrackingPoint[];
+}
+
 export interface CustomerOrderDetail {
   id: string;
   orderNumber: string;
@@ -453,11 +532,14 @@ export interface CustomerOrderDetail {
     logoUrl?: string | null;
     street?: string | null;
     city?: string | null;
+    latitude?: number | string | null;
+    longitude?: number | string | null;
   };
   address?: CustomerAddress | null;
   items: OrderItemDto[];
   payments?: OrderPaymentDto[];
   statusHistory?: OrderStatusHistoryEntry[];
+  delivery?: OrderDeliveryDetailDto | null;
   deliveryAssignment?: OrderDeliveryAssignmentDto | null;
 }
 
@@ -729,6 +811,25 @@ export const customerApi = {
       `/orders/${payload.orderId}/cancel`,
       payload.reason ? { reason: payload.reason } : {},
     );
+    return response.data;
+  },
+
+  async reorderOrder(orderId: string, replaceExisting = true): Promise<ReorderResponse> {
+    const client = getCustomerApiClient();
+    const response = await client.post<ReorderResponse>(`/orders/${orderId}/reorder`, {
+      replaceExisting,
+    });
+    return response.data;
+  },
+
+  async getAvailableCoupons(params?: {
+    shopId?: string;
+    subtotal?: number;
+  }): Promise<AvailableCouponItem[]> {
+    const client = getCustomerApiClient();
+    const response = await client.get<AvailableCouponItem[]>('/coupons/available', {
+      params,
+    });
     return response.data;
   },
 

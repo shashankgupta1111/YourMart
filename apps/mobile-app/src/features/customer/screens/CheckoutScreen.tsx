@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
+  Modal,
   Platform,
   ScrollView,
   StyleSheet,
@@ -17,6 +18,7 @@ import { EmptyState, ErrorState, Icon, LoadingState } from '../../../components'
 import { colors, radii, spacing, theme, typography } from '../../../theme';
 import { useCustomerAddressStore } from '../../../stores/customer/addressStore';
 import { useSessionRegistryStore } from '../../../stores/sessionRegistryStore';
+import { useFeatureFlags } from '../../../hooks/useFeatureFlags';
 import { UserRole } from '@yourmart/shared-types';
 import {
   isRazorpayBridgeAvailable,
@@ -24,6 +26,7 @@ import {
   openRazorpayCheckout,
 } from '../../../services/razorpay';
 import {
+  useAvailableCouponsQuery,
   useCheckoutPreviewQuery,
   useCreateOrderMutation,
   useCreateRazorpayOrderMutation,
@@ -42,13 +45,28 @@ export interface CheckoutScreenProps {
 
 export function CheckoutScreen({ navigation }: CheckoutScreenProps) {
   const insets = useSafeAreaInsets();
+  const { codEnabled, onlinePaymentsEnabled, couponsEnabled, maintenanceMode } =
+    useFeatureFlags(UserRole.CUSTOMER);
   const [couponInput, setCouponInput] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState<string | undefined>(undefined);
+  const [showCouponsModal, setShowCouponsModal] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(
     PaymentMethod.ONLINE_RAZORPAY,
   );
   const [customerNotes, setCustomerNotes] = useState('');
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (paymentMethod === PaymentMethod.ONLINE_RAZORPAY && !onlinePaymentsEnabled && codEnabled) {
+      setPaymentMethod(PaymentMethod.CASH_ON_DELIVERY);
+    } else if (
+      paymentMethod === PaymentMethod.CASH_ON_DELIVERY &&
+      !codEnabled &&
+      onlinePaymentsEnabled
+    ) {
+      setPaymentMethod(PaymentMethod.ONLINE_RAZORPAY);
+    }
+  }, [codEnabled, onlinePaymentsEnabled, paymentMethod]);
 
   // Pending online payment verification / retry state
   const [pendingOrderId, setPendingOrderId] = useState<string | null>(null);
@@ -71,6 +89,14 @@ export function CheckoutScreen({ navigation }: CheckoutScreenProps) {
     selectedAddress
       ? { addressId: selectedAddress.id, couponCode: appliedCoupon }
       : null,
+  );
+
+  const availableCouponsQuery = useAvailableCouponsQuery(
+    {
+      shopId: previewQuery.data?.shopId,
+      subtotal: previewQuery.data?.subtotal,
+    },
+    couponsEnabled && showCouponsModal,
   );
 
   const createOrder = useCreateOrderMutation();
@@ -380,8 +406,17 @@ export function CheckoutScreen({ navigation }: CheckoutScreenProps) {
             </View>
 
             {/* Coupon Code */}
+            {couponsEnabled ? (
             <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Apply Coupon</Text>
+              <View style={styles.sectionRow}>
+                <Text style={styles.sectionTitle}>Apply Coupon</Text>
+                <TouchableOpacity
+                  onPress={() => setShowCouponsModal(true)}
+                  testID="checkout-view-coupons-button"
+                >
+                  <Text style={styles.linkText}>View Offers</Text>
+                </TouchableOpacity>
+              </View>
               <View style={styles.couponRow}>
                 <TextInput
                   style={[styles.input, { flex: 1, marginBottom: 0 }]}
@@ -416,6 +451,7 @@ export function CheckoutScreen({ navigation }: CheckoutScreenProps) {
                 </View>
               ) : null}
             </View>
+            ) : null}
 
             {/* Fee Breakdown from /checkout/preview */}
             <View style={styles.card} testID="checkout-preview-card">
@@ -485,37 +521,54 @@ export function CheckoutScreen({ navigation }: CheckoutScreenProps) {
             {/* Payment Method */}
             <View style={styles.card}>
               <Text style={styles.sectionTitle}>Payment Method</Text>
-              <TouchableOpacity
-                style={[
-                  styles.paymentOption,
-                  paymentMethod === PaymentMethod.ONLINE_RAZORPAY &&
-                    styles.paymentOptionSelected,
-                ]}
-                onPress={() => setPaymentMethod(PaymentMethod.ONLINE_RAZORPAY)}
-                testID="payment-method-razorpay"
-              >
-                <Icon name="card" size={18} color={colors.brand[600]} />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.paymentTitle}>Pay Online (Razorpay)</Text>
-                  <Text style={styles.paymentSub}>UPI, Cards, Netbanking & Wallets</Text>
+              {maintenanceMode ? (
+                <View style={styles.errorBanner} testID="checkout-maintenance-banner">
+                  <Text style={styles.errorBannerText}>
+                    Platform is currently under scheduled maintenance. New orders are temporarily paused.
+                  </Text>
                 </View>
-              </TouchableOpacity>
+              ) : null}
+              {onlinePaymentsEnabled ? (
+                <TouchableOpacity
+                  style={[
+                    styles.paymentOption,
+                    paymentMethod === PaymentMethod.ONLINE_RAZORPAY &&
+                      styles.paymentOptionSelected,
+                  ]}
+                  onPress={() => setPaymentMethod(PaymentMethod.ONLINE_RAZORPAY)}
+                  testID="payment-method-razorpay"
+                >
+                  <Icon name="card" size={18} color={colors.brand[600]} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.paymentTitle}>Pay Online (Razorpay)</Text>
+                    <Text style={styles.paymentSub}>UPI, Cards, Netbanking & Wallets</Text>
+                  </View>
+                </TouchableOpacity>
+              ) : null}
 
-              <TouchableOpacity
-                style={[
-                  styles.paymentOption,
-                  paymentMethod === PaymentMethod.CASH_ON_DELIVERY &&
-                    styles.paymentOptionSelected,
-                ]}
-                onPress={() => setPaymentMethod(PaymentMethod.CASH_ON_DELIVERY)}
-                testID="payment-method-cod"
-              >
-                <Icon name="wallet" size={18} color={colors.brand[600]} />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.paymentTitle}>Cash on Delivery</Text>
-                  <Text style={styles.paymentSub}>Pay cash at your doorstep</Text>
-                </View>
-              </TouchableOpacity>
+              {codEnabled ? (
+                <TouchableOpacity
+                  style={[
+                    styles.paymentOption,
+                    paymentMethod === PaymentMethod.CASH_ON_DELIVERY &&
+                      styles.paymentOptionSelected,
+                  ]}
+                  onPress={() => setPaymentMethod(PaymentMethod.CASH_ON_DELIVERY)}
+                  testID="payment-method-cod"
+                >
+                  <Icon name="wallet" size={18} color={colors.brand[600]} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.paymentTitle}>Cash on Delivery</Text>
+                    <Text style={styles.paymentSub}>Pay cash at your doorstep</Text>
+                  </View>
+                </TouchableOpacity>
+              ) : null}
+
+              {!onlinePaymentsEnabled && !codEnabled ? (
+                <Text style={styles.errorBannerText}>
+                  All payment methods are temporarily unavailable.
+                </Text>
+              ) : null}
             </View>
 
             {/* Delivery Notes */}
@@ -566,6 +619,91 @@ export function CheckoutScreen({ navigation }: CheckoutScreenProps) {
           </TouchableOpacity>
         </View>
       ) : null}
+
+      {/* Browseable Coupons Modal */}
+      <Modal
+        visible={showCouponsModal}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setShowCouponsModal(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalSheet} testID="available-coupons-modal">
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Available Coupons</Text>
+              <TouchableOpacity
+                onPress={() => setShowCouponsModal(false)}
+                testID="close-coupons-modal"
+              >
+                <Text style={styles.linkText}>Close</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={styles.modalScroll}>
+              {availableCouponsQuery.isLoading ? (
+                <Text style={styles.couponMetaText}>Loading offers...</Text>
+              ) : (availableCouponsQuery.data ?? []).length === 0 ? (
+                <Text style={styles.couponMetaText}>
+                  No active offers available right now.
+                </Text>
+              ) : (
+                (availableCouponsQuery.data ?? []).map((coupon) => (
+                  <View
+                    key={coupon.id}
+                    style={[
+                      styles.couponOfferCard,
+                      !coupon.eligible && styles.couponOfferCardDisabled,
+                    ]}
+                    testID={`coupon-offer-${coupon.code}`}
+                  >
+                    <View style={styles.couponOfferTop}>
+                      <View style={styles.couponCodePill}>
+                        <Text style={styles.couponCodeText}>{coupon.code}</Text>
+                      </View>
+                      <TouchableOpacity
+                        style={[
+                          styles.couponApplySmallBtn,
+                          !coupon.eligible && styles.couponApplySmallBtnDisabled,
+                        ]}
+                        disabled={!coupon.eligible}
+                        onPress={() => {
+                          setCouponInput(coupon.code);
+                          setAppliedCoupon(coupon.code);
+                          setShowCouponsModal(false);
+                        }}
+                        testID={`coupon-apply-${coupon.code}`}
+                      >
+                        <Text style={styles.couponApplySmallText}>
+                          {appliedCoupon === coupon.code ? 'Applied' : 'Apply'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                    <Text style={styles.couponOfferTitle}>
+                      {coupon.discountType === 'PERCENTAGE'
+                        ? `${coupon.discountValue}% OFF${coupon.maxDiscount ? ` up to ₹${coupon.maxDiscount}` : ''}`
+                        : `Flat ₹${coupon.discountValue} OFF`}
+                    </Text>
+                    {coupon.description ? (
+                      <Text style={styles.couponMetaText}>{coupon.description}</Text>
+                    ) : null}
+                    <Text style={styles.couponMetaText}>
+                      Min order ₹{coupon.minOrderValue}
+                      {coupon.firstOrderOnly ? ' • First order only' : ''}
+                      {coupon.eligible && coupon.estimatedSavings > 0
+                        ? ` • Save ₹${coupon.estimatedSavings}`
+                        : ''}
+                    </Text>
+                    {!coupon.eligible && coupon.ineligibleReason ? (
+                      <Text style={styles.couponIneligibleText}>
+                        {coupon.ineligibleReason}
+                      </Text>
+                    ) : null}
+                  </View>
+                ))
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
@@ -754,6 +892,95 @@ const styles = StyleSheet.create({
     fontSize: typography.fontSize.caption,
     fontWeight: '700',
     color: colors.brand[600],
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'flex-end',
+  },
+  modalSheet: {
+    backgroundColor: '#ffffff',
+    borderTopLeftRadius: radii.xl,
+    borderTopRightRadius: radii.xl,
+    maxHeight: '75%',
+    padding: spacing.md,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.md,
+  },
+  modalTitle: {
+    fontSize: typography.fontSize.subheading,
+    fontWeight: '800',
+    color: colors.neutral[900],
+  },
+  modalScroll: {
+    maxHeight: 420,
+  },
+  couponOfferCard: {
+    borderWidth: 1,
+    borderColor: colors.brand[200],
+    backgroundColor: colors.brand[50],
+    borderRadius: radii.lg,
+    padding: spacing.md,
+    marginBottom: spacing.sm,
+  },
+  couponOfferCardDisabled: {
+    borderColor: colors.neutral[200],
+    backgroundColor: colors.neutral[50],
+  },
+  couponOfferTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  couponCodePill: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: colors.brand[600],
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radii.sm,
+  },
+  couponCodeText: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: colors.brand[700],
+    letterSpacing: 0.6,
+  },
+  couponApplySmallBtn: {
+    backgroundColor: colors.brand[600],
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: radii.md,
+  },
+  couponApplySmallBtnDisabled: {
+    backgroundColor: colors.neutral[300],
+  },
+  couponApplySmallText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#ffffff',
+  },
+  couponOfferTitle: {
+    fontSize: typography.fontSize.body,
+    fontWeight: '800',
+    color: colors.neutral[900],
+  },
+  couponMetaText: {
+    fontSize: typography.fontSize.caption,
+    color: colors.neutral[600],
+    marginTop: 2,
+  },
+  couponIneligibleText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.accent.amberDark,
+    marginTop: 4,
   },
   errorBanner: {
     backgroundColor: '#fef2f2',

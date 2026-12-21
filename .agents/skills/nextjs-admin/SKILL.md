@@ -99,7 +99,21 @@ export function VendorKycAction({ vendorId, documents }: { vendorId: string; doc
 }
 ```
 
-## 4. Best Practices
+## 4. Shared Admin UI Primitives, Toaster & Responsive Layout
+
+All admin pages (`apps/admin-panel/src/app/**/page.tsx`) share common components exported from `apps/admin-panel/src/components/index.ts`:
+
+- **Layout Shell**: `AdminShell` + `AdminSidebar` provide a sticky desktop sidebar (`lg:sticky lg:top-0 lg:h-screen`) and a mobile/tablet sticky header bar with a slide-over navigation drawer (`< lg`, dismissible via backdrop, `X`, `Escape`, or route change).
+- **Global Toaster**: `ToastProvider` is mounted in `app/layout.tsx`. Always use `const toast = useToast()` (`toast.success`, `toast.error`, `toast.warning`, `toast.info`) instead of native browser `alert()`.
+- **Common Primitives**:
+  - `PageHeader` — responsive title, description, optional icon, and wrapping `actions` toolbar.
+  - `RefreshButton` — standard reload button with spin animation.
+  - `DataTableCard` — white rounded card with `overflow-x-auto` wrapper around `<table>` (pair with `min-w-[680px..780px]` on `<table>`).
+  - `StatusBadge` — standardized status pill (`success`, `warning`, `danger`, `info`, `neutral`).
+  - `ErrorBanner` — standardized load-failure alert with retry action.
+
+## 5. Best Practices
 1. **Server-Side Auth Validation**: Protect admin routes using Next.js Middleware (`middleware.ts`) that checks the session cookie and verifies the `ADMIN` role claim before rendering.
 2. **Tabular Figures**: Format monetary amounts and numbers with `font-mono` or tabular figures to prevent jitter in tables.
-3. **Optimistic Updates**: For status toggles (e.g. shop active/inactive), use TanStack Query optimistic updates with rollback on error.
+3. **Responsive Spacing & Modals**: Use `p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full` on page containers and `max-h-[90vh] flex flex-col` + `overflow-y-auto` on modal forms.
+4. **Phone Validation**: Sanitize and validate Indian mobile numbers (10 digits starting with `6–9`) on entry and before submission.

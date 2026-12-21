@@ -1,4 +1,4 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { PrismaService } from '../database/prisma.service';
 import { RedisService } from '../redis/redis.service';
@@ -25,6 +25,7 @@ export class HealthController {
   @Get('ready')
   @ApiOperation({ summary: 'Readiness check for PostgreSQL and Redis connectivity' })
   @ApiResponse({ status: 200, description: 'All database and cache services are connected' })
+  @ApiResponse({ status: 503, description: 'One or more dependencies are degraded' })
   async checkReadiness() {
     let dbStatus = 'disconnected';
     let redisStatus = 'disconnected';
@@ -45,13 +46,20 @@ export class HealthController {
       redisStatus = 'error';
     }
 
-    return {
-      status: dbStatus === 'connected' && redisStatus === 'connected' ? 'ready' : 'degraded',
+    const isReady = dbStatus === 'connected' && redisStatus === 'connected';
+    const payload = {
+      status: isReady ? 'ready' : 'degraded',
       services: {
         database: dbStatus,
         redis: redisStatus,
       },
       timestamp: new Date().toISOString(),
     };
+
+    if (!isReady) {
+      throw new ServiceUnavailableException(payload);
+    }
+
+    return payload;
   }
 }

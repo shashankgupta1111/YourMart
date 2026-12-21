@@ -155,6 +155,7 @@ export function CartScreen({ navigation }: CartScreenProps) {
               <View style={styles.itemDetails}>
                 <Text style={styles.itemName} numberOfLines={2}>
                   {item.productName}
+                  {item.variantName ? ` (${item.variantName})` : ''}
                 </Text>
                 <Text style={styles.itemUnitPrice}>{formatCurrency(item.unitPrice)} each</Text>
                 {!item.inStock ? (

@@ -14,18 +14,21 @@ import {
   TicketPercent,
   History,
   Receipt,
+  Wallet,
   LogOut,
   ShieldCheck,
   SlidersHorizontal,
+  X,
 } from 'lucide-react';
 import { adminGetMe, adminLogout, AdminUserProfile } from '../lib/api';
 
-const NAV_ITEMS = [
+export const NAV_ITEMS = [
   { name: 'Dashboard', href: '/', icon: LayoutDashboard },
   { name: 'Vendors & KYC', href: '/vendors', icon: FileCheck2 },
   { name: 'Shops', href: '/shops', icon: Store },
   { name: 'Orders', href: '/orders', icon: ShoppingBag },
   { name: 'Payments & Refunds', href: '/payments', icon: Receipt },
+  { name: 'Payouts & COD', href: '/payouts', icon: Wallet },
   { name: 'Users', href: '/users', icon: Users },
   { name: 'Subscriptions', href: '/subscriptions', icon: CreditCard },
   { name: 'Delivery Fleet', href: '/delivery', icon: Truck },
@@ -34,7 +37,17 @@ const NAV_ITEMS = [
   { name: 'Audit Trail', href: '/audit-logs', icon: History },
 ];
 
-export function AdminSidebar() {
+export function getAdminPageTitle(pathname: string): string {
+  const match = NAV_ITEMS.find((item) => item.href === pathname);
+  return match?.name ?? 'YourMart Admin';
+}
+
+interface AdminSidebarProps {
+  mobileOpen?: boolean;
+  onCloseMobile?: () => void;
+}
+
+export function AdminSidebar({ mobileOpen = false, onCloseMobile }: AdminSidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [adminUser, setAdminUser] = useState<AdminUserProfile | null>(null);
@@ -56,6 +69,17 @@ export function AdminSidebar() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!mobileOpen) return undefined;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onCloseMobile?.();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileOpen, onCloseMobile]);
+
   async function handleLogout() {
     setLoggingOut(true);
     try {
@@ -64,21 +88,36 @@ export function AdminSidebar() {
       // Clear navigation regardless of network error
     } finally {
       setLoggingOut(false);
+      onCloseMobile?.();
       router.replace('/login');
       router.refresh();
     }
   }
 
-  return (
-    <aside className="w-64 bg-slate-900 text-slate-300 flex flex-col shrink-0 min-h-screen">
-      <div className="p-6 border-b border-slate-800 flex items-center gap-3">
-        <div className="w-9 h-9 rounded-lg bg-brand-500 text-white font-black flex items-center justify-center text-lg shadow-sm">
-          YM
+  const sidebarBody = (isDrawer: boolean) => (
+    <>
+      <div className="p-5 sm:p-6 border-b border-slate-800 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-lg bg-brand-500 text-white font-black flex items-center justify-center text-lg shadow-sm shrink-0">
+            YM
+          </div>
+          <div className="min-w-0">
+            <span className="font-bold text-white text-base tracking-tight block truncate">
+              YourMart Admin
+            </span>
+            <span className="text-xs text-slate-400 block truncate">Operations Console</span>
+          </div>
         </div>
-        <div>
-          <span className="font-bold text-white text-base tracking-tight block">YourMart Admin</span>
-          <span className="text-xs text-slate-400">Operations Console</span>
-        </div>
+        {isDrawer && (
+          <button
+            type="button"
+            onClick={onCloseMobile}
+            aria-label="Close navigation menu"
+            className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        )}
       </div>
 
       <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
@@ -89,14 +128,19 @@ export function AdminSidebar() {
             <Link
               key={item.name}
               href={item.href}
+              onClick={() => {
+                if (isDrawer) {
+                  onCloseMobile?.();
+                }
+              }}
               className={`flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors ${
                 isActive
                   ? 'bg-brand-600 text-white shadow-sm'
                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
               }`}
             >
-              <Icon className={`w-4 h-4 ${isActive ? 'text-white' : 'text-slate-400'}`} />
-              {item.name}
+              <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+              <span className="truncate">{item.name}</span>
             </Link>
           );
         })}
@@ -139,6 +183,33 @@ export function AdminSidebar() {
           {loggingOut ? 'Signing out...' : 'Sign Out'}
         </button>
       </div>
-    </aside>
+    </>
+  );
+
+  return (
+    <>
+      {/* Desktop Sticky Sidebar */}
+      <aside className="hidden lg:flex lg:w-64 lg:sticky lg:top-0 lg:h-screen bg-slate-900 text-slate-300 flex-col shrink-0">
+        {sidebarBody(false)}
+      </aside>
+
+      {/* Mobile & Tablet Slide-Over Navigation Drawer */}
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-50 flex lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Admin Navigation"
+        >
+          <div
+            className="fixed inset-0 bg-slate-950/60 backdrop-blur-[1px]"
+            onClick={onCloseMobile}
+          />
+          <aside className="relative z-10 w-72 max-w-[85vw] h-full bg-slate-900 text-slate-300 flex flex-col shadow-2xl">
+            {sidebarBody(true)}
+          </aside>
+        </div>
+      )}
+    </>
   );
 }

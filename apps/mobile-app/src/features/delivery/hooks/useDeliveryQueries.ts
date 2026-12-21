@@ -10,6 +10,7 @@ import {
   DeliveryPartnerProfile,
   DeliveryRecordResult,
   DeliveryTrackingEvent,
+  PendingDeliveryOffer,
   RegisterPartnerPayload,
   RiderReviewsResponse,
   UpdateAvailabilityPayload,
@@ -21,6 +22,7 @@ export const DELIVERY_QUERY_KEYS = {
   authMe: [UserRole.DELIVERY_PARTNER, 'auth', 'me'] as const,
   partnerProfile: [UserRole.DELIVERY_PARTNER, 'partner', 'profile'] as const,
   availableJobs: [UserRole.DELIVERY_PARTNER, 'jobs', 'available'] as const,
+  pendingOffers: [UserRole.DELIVERY_PARTNER, 'jobs', 'offers'] as const,
   activeDelivery: [UserRole.DELIVERY_PARTNER, 'jobs', 'active'] as const,
   earnings: [UserRole.DELIVERY_PARTNER, 'earnings'] as const,
   reviews: [UserRole.DELIVERY_PARTNER, 'reviews'] as const,
@@ -75,6 +77,28 @@ export function useAvailableJobsQuery(enabled = true) {
     // WebSocket pushes DELIVERY_JOB_AVAILABLE in real time; only poll slowly if socket is disconnected
     refetchInterval: () =>
       enabled && realtimeClient.getState() !== 'connected' ? 60_000 : false,
+  });
+}
+
+export function usePendingOffersQuery(enabled = true) {
+  return useQuery<PendingDeliveryOffer[]>({
+    queryKey: DELIVERY_QUERY_KEYS.pendingOffers,
+    queryFn: () => deliveryApi.getPendingOffers(),
+    enabled,
+    refetchInterval: () =>
+      enabled && realtimeClient.getState() !== 'connected' ? 15_000 : false,
+  });
+}
+
+export function useRejectJobMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation<{ rejected: boolean }, unknown, { deliveryId: string; reason?: string }>({
+    mutationFn: ({ deliveryId, reason }) => deliveryApi.rejectJob(deliveryId, reason),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: DELIVERY_QUERY_KEYS.pendingOffers });
+      void queryClient.invalidateQueries({ queryKey: DELIVERY_QUERY_KEYS.availableJobs });
+    },
   });
 }
 

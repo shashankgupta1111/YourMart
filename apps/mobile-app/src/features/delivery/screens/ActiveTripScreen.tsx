@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   ScrollView,
   StyleSheet,
@@ -10,7 +11,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { DeliveryStatus, PaymentMethod } from '@yourmart/shared-types';
+import { DeliveryStatus, PaymentMethod, UserRole } from '@yourmart/shared-types';
 import {
   EmptyState,
   ErrorState,
@@ -19,6 +20,8 @@ import {
 } from '../../../components';
 import { colors, radii, spacing, theme, typography } from '../../../theme';
 import { useDriverSessionStore } from '../../../stores/delivery/driverSessionStore';
+import { detectCurrentLocation } from '../../../services/geocoding';
+import { useFeatureFlags } from '../../../hooks/useFeatureFlags';
 import {
   extractDeliveryErrorMessage,
   validateHandoverOtp,
@@ -45,11 +48,31 @@ function formatRupees(amount: number | string): string {
   return `₹${num.toFixed(2)}`;
 }
 
+const GPS_STREAM_INTERVAL_MS = 5_000;
+
+export function buildTurnByTurnNavigationUrl(
+  latitude: number,
+  longitude: number,
+  label?: string,
+  platformOs: string = Platform.OS,
+): string {
+  const encodedLabel = label ? encodeURIComponent(label) : '';
+  if (platformOs === 'ios') {
+    return `maps://?daddr=${latitude},${longitude}${encodedLabel ? `&q=${encodedLabel}` : ''}&dirflg=d`;
+  }
+  return `google.navigation:q=${latitude},${longitude}`;
+}
+
+export function buildWebMapsFallbackUrl(latitude: number, longitude: number): string {
+  return `https://www.google.com/maps/dir/?api=1&destination=${latitude},${longitude}&travelmode=driving`;
+}
+
 export function ActiveTripScreen({
   navigation,
   onNavigateToJobs,
 }: ActiveTripScreenProps) {
   const lastLocation = useDriverSessionStore((state) => state.lastLocation);
+  const setLastLocation = useDriverSessionStore((state) => state.setLastLocation);
 
   function goToJobs() {
     if (onNavigateToJobs) {
@@ -60,6 +83,7 @@ export function ActiveTripScreen({
   }
 
   const activeQuery = useActiveDeliveryQuery(true);
+  const { liveTrackingEnabled } = useFeatureFlags(UserRole.DELIVERY_PARTNER);
   const pickedUpMutation = useMarkPickedUpMutation();
   const deliveredMutation = useMarkDeliveredMutation();
   const locationMutation = useRecordLocationMutation();
@@ -69,6 +93,75 @@ export function ActiveTripScreen({
   const [otpError, setOtpError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [autoGpsEnabled, setAutoGpsEnabled] = useState(true);
+  const isStreamingRef = useRef(false);
+
+  const activeDeliveryId = activeQuery.data?.id ?? null;
+
+  const streamCurrentGps = useCallback(async () => {
+    if (!activeDeliveryId || isStreamingRef.current) {
+      return;
+    }
+    isStreamingRef.current = true;
+    try {
+      const detected = await detectCurrentLocation();
+      if (!detected) {
+        return;
+      }
+      const { latitude, longitude } = detected.coordinate;
+      setLastLocation({
+        latitude,
+        longitude,
+        heading: 0,
+        updatedAt: new Date().toISOString(),
+      });
+      await locationMutation.mutateAsync({
+        deliveryId: activeDeliveryId,
+        location: { latitude, longitude, heading: 0 },
+      });
+    } catch {
+      // Silent retry on next GPS interval
+    } finally {
+      isStreamingRef.current = false;
+    }
+  }, [activeDeliveryId, locationMutation, setLastLocation]);
+
+  useEffect(() => {
+    if (!activeDeliveryId || !autoGpsEnabled || !liveTrackingEnabled) {
+      return;
+    }
+    const timer = setInterval(() => {
+      void streamCurrentGps();
+    }, GPS_STREAM_INTERVAL_MS);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [activeDeliveryId, autoGpsEnabled, liveTrackingEnabled, streamCurrentGps]);
+
+  async function handleOpenNavigation(
+    rawLat: number | string | null | undefined,
+    rawLng: number | string | null | undefined,
+    label: string,
+  ) {
+    const lat = Number(rawLat);
+    const lng = Number(rawLng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      setActionError(`Coordinates unavailable for ${label}.`);
+      return;
+    }
+    const nativeUrl = buildTurnByTurnNavigationUrl(lat, lng, label);
+    const fallbackUrl = buildWebMapsFallbackUrl(lat, lng);
+    try {
+      const supported = await Linking.canOpenURL(nativeUrl);
+      await Linking.openURL(supported ? nativeUrl : fallbackUrl);
+    } catch {
+      try {
+        await Linking.openURL(fallbackUrl);
+      } catch {
+        setActionError('Unable to open maps application on this device.');
+      }
+    }
+  }
 
   if (activeQuery.isLoading) {
     return <LoadingState message="Loading your active delivery..." />;
@@ -291,6 +384,22 @@ export function ActiveTripScreen({
           package
         </Text>
 
+        <TouchableOpacity
+          testID="navigate-to-shop-button"
+          style={styles.navBtn}
+          onPress={() =>
+            void handleOpenNavigation(
+              delivery.order.shop.latitude,
+              delivery.order.shop.longitude,
+              delivery.order.shop.name,
+            )
+          }
+          activeOpacity={0.85}
+        >
+          <Icon name="navigation" size={14} color={colors.brand[700]} />
+          <Text style={styles.navBtnText}>Navigate to Shop</Text>
+        </TouchableOpacity>
+
         {!isPickedUp ? (
           <TouchableOpacity
             testID="mark-picked-up-button"
@@ -335,14 +444,47 @@ export function ActiveTripScreen({
           </View>
         ) : null}
 
-        {/* Live GPS Telemetry Ping */}
+        <TouchableOpacity
+          testID="navigate-to-customer-button"
+          style={styles.navBtn}
+          onPress={() =>
+            void handleOpenNavigation(
+              delivery.order.address.latitude,
+              delivery.order.address.longitude,
+              delivery.order.user?.name || 'Customer',
+            )
+          }
+          activeOpacity={0.85}
+        >
+          <Icon name="navigation" size={14} color={colors.brand[700]} />
+          <Text style={styles.navBtnText}>Navigate to Customer</Text>
+        </TouchableOpacity>
+
+        {/* Live GPS Telemetry & Auto-Streaming */}
         <View style={styles.telemetryBox}>
           <View style={styles.telemetryCopy}>
-            <Text style={styles.telemetryTitle}>Live GPS Telemetry</Text>
+            <View style={styles.telemetryHeaderRow}>
+              <Text style={styles.telemetryTitle}>Live GPS Telemetry</Text>
+              <TouchableOpacity
+                testID="toggle-auto-gps-button"
+                style={[styles.autoGpsPill, !autoGpsEnabled && styles.autoGpsPillPaused]}
+                onPress={() => setAutoGpsEnabled((prev) => !prev)}
+                activeOpacity={0.85}
+              >
+                <Text
+                  style={[
+                    styles.autoGpsPillText,
+                    !autoGpsEnabled && styles.autoGpsPillTextPaused,
+                  ]}
+                >
+                  {autoGpsEnabled ? 'Auto-GPS: ON' : 'Auto-GPS: PAUSED'}
+                </Text>
+              </TouchableOpacity>
+            </View>
             <Text style={styles.telemetrySub}>
               {lastLocation
                 ? `Last ping: ${lastLocation.latitude.toFixed(4)}, ${lastLocation.longitude.toFixed(4)}`
-                : 'Share live transit location with customer'}
+                : 'Streaming live transit location every 5s'}
             </Text>
           </View>
           <TouchableOpacity
@@ -497,6 +639,47 @@ const styles = StyleSheet.create({
   paymentTitle: {
     fontSize: typography.fontSize.caption,
     fontWeight: '800',
+  },
+  navBtn: {
+    marginTop: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: colors.brand[50],
+    borderWidth: 1,
+    borderColor: colors.brand[200],
+    borderRadius: radii.md,
+    paddingVertical: 10,
+    paddingHorizontal: spacing.md,
+  },
+  navBtnText: {
+    fontSize: typography.fontSize.caption,
+    fontWeight: '800',
+    color: colors.brand[700],
+  },
+  telemetryHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    flexWrap: 'wrap',
+  },
+  autoGpsPill: {
+    backgroundColor: colors.brand[100],
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radii.full,
+  },
+  autoGpsPillPaused: {
+    backgroundColor: colors.neutral[200],
+  },
+  autoGpsPillText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: colors.brand[800],
+  },
+  autoGpsPillTextPaused: {
+    color: colors.neutral[700],
   },
   paymentSubtitle: {
     fontSize: 11,

@@ -56,6 +56,23 @@ export interface VerifyDeliveryOtpPayload {
   otp: string;
 }
 
+export interface PendingDeliveryOffer {
+  assignmentId: string;
+  deliveryId: string;
+  orderId: string;
+  orderNumber: string;
+  shop: {
+    name: string;
+    street: string;
+    city: string;
+  };
+  dropArea: string;
+  estimatedPayout: number;
+  itemCount: number;
+  expiresAt: string;
+  remainingSeconds: number;
+}
+
 export interface AvailableDeliveryJob {
   deliveryId: string;
   orderId: string;
@@ -164,6 +181,9 @@ export interface DeliveryEarningsSummary {
   todayTrips: number;
   totalEarnings: number;
   todayEarnings: number;
+  floatingCashBalance?: number;
+  floatingCashLimit?: number;
+  codLimitExceeded?: boolean;
   recentTrips: CompletedDeliveryTrip[];
 }
 
@@ -287,6 +307,21 @@ export const deliveryApi = {
     const client = getDeliveryApiClient();
     const response = await client.post<ActiveDelivery>(
       `/delivery/jobs/${encodeURIComponent(deliveryId)}/accept`,
+    );
+    return response.data;
+  },
+
+  async getPendingOffers(): Promise<PendingDeliveryOffer[]> {
+    const client = getDeliveryApiClient();
+    const response = await client.get<PendingDeliveryOffer[]>('/delivery/offers');
+    return response.data ?? [];
+  },
+
+  async rejectJob(deliveryId: string, reason?: string): Promise<{ rejected: boolean }> {
+    const client = getDeliveryApiClient();
+    const response = await client.post<{ rejected: boolean }>(
+      `/delivery/jobs/${encodeURIComponent(deliveryId)}/reject`,
+      reason ? { reason } : {},
     );
     return response.data;
   },

@@ -1,9 +1,16 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { Truck, CheckCircle2, RefreshCw } from 'lucide-react';
+import React, { useCallback, useState } from 'react';
+import { Truck, CheckCircle2 } from 'lucide-react';
 import { fetchWithAuth } from '../../lib/api';
-import { ErrorBanner } from '../../components/page-feedback';
+import { extractErrorMessage, extractListItems, useAdminQuery } from '../../lib/helpers';
+import {
+  DataTableCard,
+  ErrorBanner,
+  PageHeader,
+  RefreshButton,
+  useToast,
+} from '../../components';
 
 interface DriverItem {
   id: string;
@@ -18,27 +25,20 @@ interface DriverItem {
 }
 
 export default function DeliveryAdminPage() {
-  const [drivers, setDrivers] = useState<DriverItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
   const [approvingId, setApprovingId] = useState<string | null>(null);
 
-  const loadDrivers = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetchWithAuth<DriverItem[]>('/admin/delivery/partners');
-      setDrivers(Array.isArray(res) ? res : []);
-    } catch (err) {
-      setError((err as Error).message || 'Failed to load delivery partners.');
-    } finally {
-      setLoading(false);
-    }
+  const fetchDrivers = useCallback(async () => {
+    const res = await fetchWithAuth<DriverItem[]>('/admin/delivery/partners');
+    return extractListItems(res);
   }, []);
 
-  useEffect(() => {
-    void loadDrivers();
-  }, [loadDrivers]);
+  const {
+    data: drivers,
+    loading,
+    error,
+    reload: loadDrivers,
+  } = useAdminQuery(fetchDrivers, [], 'Failed to load delivery partners.');
 
   async function handleApprove(driverId: string) {
     if (
@@ -52,39 +52,27 @@ export default function DeliveryAdminPage() {
     setApprovingId(driverId);
     try {
       await fetchWithAuth(`/admin/delivery/partners/${driverId}/approve`, { method: 'POST' });
+      toast.success('Delivery partner approved successfully.');
       await loadDrivers();
     } catch (err) {
-      alert(`Approval error: ${(err as Error).message}`);
+      toast.error(`Approval error: ${extractErrorMessage(err, 'Unable to approve partner.')}`);
     } finally {
       setApprovingId(null);
     }
   }
 
   return (
-    <div className="p-8 max-w-7xl mx-auto w-full space-y-6">
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Delivery Fleet Management
-          </h1>
-          <p className="text-sm text-slate-500">
-            Monitor driver availability, vehicle credentials, and KYC verification approvals.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={loadDrivers}
-          disabled={loading}
-          className="flex items-center gap-2 px-3 py-2 text-sm font-medium bg-white border border-slate-300 rounded-lg hover:bg-slate-50 text-slate-700 shadow-xs disabled:opacity-50"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
-        </button>
-      </div>
+    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6">
+      <PageHeader
+        title="Delivery Fleet Management"
+        description="Monitor driver availability, vehicle credentials, and KYC verification approvals."
+        actions={<RefreshButton loading={loading} onClick={loadDrivers} />}
+      />
 
       {error && <ErrorBanner message={error} onRetry={loadDrivers} />}
 
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-        <table className="w-full text-left text-sm text-slate-600">
+      <DataTableCard>
+        <table className="w-full min-w-[680px] text-left text-sm text-slate-600">
           <thead className="bg-slate-50/70 border-b border-slate-200 text-xs uppercase font-semibold text-slate-500">
             <tr>
               <th className="px-6 py-4">Driver Name &amp; Contact</th>
@@ -165,7 +153,7 @@ export default function DeliveryAdminPage() {
             )}
           </tbody>
         </table>
-      </div>
+      </DataTableCard>
     </div>
   );
 }

@@ -1,5 +1,5 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsBoolean } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsBoolean, IsOptional, IsString, MaxLength } from 'class-validator';
 
 export class UpdateFeatureFlagDto {
   @ApiProperty({
@@ -8,4 +8,13 @@ export class UpdateFeatureFlagDto {
   })
   @IsBoolean()
   enabled!: boolean;
+
+  @ApiPropertyOptional({
+    description: 'Optional configuration value for parameterized feature flags (e.g. radius in km)',
+    example: '15',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  value?: string;
 }

@@ -4,15 +4,23 @@ import {
   ConflictException,
   BadRequestException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../../core/database/prisma.service';
+import {
+  FEATURE_FLAG_KEYS,
+  FeatureFlagsService,
+} from '../auth/feature-flags.service';
 import { AddCartItemDto } from './dto/add-cart-item.dto';
 
 @Injectable()
 export class CartService {
   private readonly logger = new Logger(CartService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly featureFlagsService?: FeatureFlagsService,
+  ) {}
 
   /**
    * Fetch customer's active cart with item details and subtotal
@@ -37,6 +45,7 @@ export class CartService {
         },
         items: {
           include: {
+            variant: true,
             shopProduct: {
               include: {
                 product: { select: { id: true, name: true, brand: true, baseImage: true } },
@@ -61,7 +70,7 @@ export class CartService {
 
     let subtotal = 0;
     const formattedItems = cart.items.map((item) => {
-      const price = Number(item.shopProduct.price);
+      const price = item.variant ? Number(item.variant.price) : Number(item.shopProduct.price);
       const totalItemPrice = price * item.quantity;
       subtotal += totalItemPrice;
 
@@ -72,6 +81,8 @@ export class CartService {
       return {
         id: item.id,
         shopProductId: item.shopProductId,
+        variantId: item.variantId ?? null,
+        variantName: item.variant?.name ?? null,
         productName: item.shopProduct.product.name,
         brand: item.shopProduct.product.brand,
         image: item.shopProduct.product.baseImage,
@@ -117,6 +128,22 @@ export class CartService {
       throw new BadRequestException(`"${shopProduct.shop.name}" is currently closed and not accepting orders.`);
     }
 
+    // 1b. Validate variant if provided
+    let resolvedVariantId: string | null = null;
+    if (dto.variantId) {
+      await this.featureFlagsService?.assertEnabled(
+        FEATURE_FLAG_KEYS.PRODUCT_VARIANTS_ENABLED,
+        'Product variant selection is currently disabled by administration.',
+      );
+      const variant = await this.prisma.productVariant.findFirst({
+        where: { id: dto.variantId, shopProductId: dto.shopProductId },
+      });
+      if (!variant) {
+        throw new NotFoundException('Selected product variant was not found for this product.');
+      }
+      resolvedVariantId = variant.id;
+    }
+
     // 2. Check if user already has an active cart from another shop
     const existingOtherCart = await this.prisma.cart.findFirst({
       where: {
@@ -154,9 +181,11 @@ export class CartService {
         },
       });
 
-      const existingItem = await tx.cartItem.findUnique({
+      const existingItem = await tx.cartItem.findFirst({
         where: {
-          cartId_shopProductId: { cartId: cart.id, shopProductId: dto.shopProductId },
+          cartId: cart.id,
+          shopProductId: dto.shopProductId,
+          variantId: resolvedVariantId,
         },
       });
 
@@ -170,6 +199,7 @@ export class CartService {
           data: {
             cartId: cart.id,
             shopProductId: dto.shopProductId,
+            variantId: resolvedVariantId,
             quantity: qty,
           },
         });

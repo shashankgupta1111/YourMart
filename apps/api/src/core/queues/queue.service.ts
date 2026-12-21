@@ -12,6 +12,7 @@ export const QUEUE_NAMES = {
   STOCK_RESERVATIONS: 'stock-reservations',
   ORDER_TIMEOUTS: 'order-timeouts',
   NOTIFICATIONS: 'notifications',
+  DELIVERY_DISPATCH: 'delivery-dispatch',
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES] | string;

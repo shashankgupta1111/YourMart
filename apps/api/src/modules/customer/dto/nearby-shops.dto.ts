@@ -17,12 +17,12 @@ export class NearbyShopsDto {
   @Max(180)
   lng!: number;
 
-  @ApiPropertyOptional({ example: 10.0, default: 10.0, description: 'Search radius in kilometers' })
+  @ApiPropertyOptional({ example: 10.0, default: 10.0, description: 'Search radius in kilometers (0.5-20000)' })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
   @Min(0.5)
-  @Max(30)
+  @Max(20000)
   radiusKm?: number = 10.0;
 
   @ApiPropertyOptional({ example: 'uuid-category-here', description: 'Filter by vendor category' })

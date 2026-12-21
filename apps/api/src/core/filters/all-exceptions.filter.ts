@@ -41,9 +41,27 @@ export class AllExceptionsFilter implements ExceptionFilter {
           code = 'VALIDATION_ERROR';
         }
       }
+    } else if (this.isPrismaKnownError(exception)) {
+      if (exception.code === 'P2002') {
+        status = HttpStatus.CONFLICT;
+        code = 'CONFLICT';
+        message = 'A record with this unique value already exists.';
+      } else if (exception.code === 'P2025') {
+        status = HttpStatus.NOT_FOUND;
+        code = 'NOT_FOUND';
+        message = 'Requested resource was not found.';
+      } else if (exception.code === 'P2003') {
+        status = HttpStatus.BAD_REQUEST;
+        code = 'BAD_REQUEST';
+        message = 'Invalid reference to a related resource.';
+      } else {
+        this.logger.error(`Prisma Error (${exception.code}): ${exception.message}`, exception.stack);
+      }
     } else if (exception instanceof Error) {
       this.logger.error(`Unhandled Exception: ${exception.message}`, exception.stack);
-      message = exception.message;
+      if (process.env.NODE_ENV !== 'production') {
+        message = exception.message;
+      }
     }
 
     const errorResponse: ApiErrorEnvelope = {
@@ -60,6 +78,16 @@ export class AllExceptionsFilter implements ExceptionFilter {
     };
 
     response.status(status).json(errorResponse);
+  }
+
+  private isPrismaKnownError(
+    exception: unknown,
+  ): exception is Error & { code: string } {
+    if (!(exception instanceof Error)) {
+      return false;
+    }
+    const candidate = (exception as Error & { code?: unknown }).code;
+    return typeof candidate === 'string' && /^P\d{4}$/.test(candidate);
   }
 
   private statusToCode(status: number): string {

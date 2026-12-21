@@ -13,7 +13,11 @@ import {
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { MobileAccountType, UserRole } from '@yourmart/shared-types';
 import { sendOtpSchema } from '@yourmart/validation';
-import { normalizePhoneNumber } from '@yourmart/shared-utils';
+import {
+  normalizePhoneNumber,
+  sanitizeIndianPhoneInput,
+  validateIndianPhoneInput,
+} from '@yourmart/shared-utils';
 import { Icon } from '../../components/Icon';
 import { WORKSPACE_META, colors, radii, spacing, typography } from '../../theme';
 import { AuthStackParamList } from '../../navigation/types';
@@ -36,6 +40,7 @@ export function PhoneEntryScreen({ navigation, route }: Props) {
   const meta = WORKSPACE_META[accountType];
 
   const [phoneInput, setPhoneInput] = useState('');
+  const [phoneTouched, setPhoneTouched] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [authConfig, setAuthConfig] = useState<PublicAuthConfig | null>(null);
@@ -99,8 +104,33 @@ export function PhoneEntryScreen({ navigation, route }: Props) {
     }
   };
 
+  const livePhoneValidation = validateIndianPhoneInput(phoneInput, {
+    live: !phoneTouched,
+  });
+  const activePhoneError = errorMessage ?? livePhoneValidation.error;
+
+  const handlePhoneChange = (value: string) => {
+    const sanitized = sanitizeIndianPhoneInput(value);
+    setPhoneInput(sanitized);
+    if (errorMessage) {
+      setErrorMessage(null);
+    }
+    if (phoneTouched && sanitized.length === 10) {
+      setPhoneTouched(false);
+    }
+  };
+
   const handleSendOtp = async () => {
-    const normalized = normalizePhoneNumber(phoneInput.trim());
+    setPhoneTouched(true);
+    const localValidation = validateIndianPhoneInput(phoneInput, { live: false });
+    if (!localValidation.isValid) {
+      setErrorMessage(
+        localValidation.error ?? 'Please enter a valid 10-digit Indian mobile number.',
+      );
+      return;
+    }
+
+    const normalized = normalizePhoneNumber(localValidation.normalized);
     const validation = sendOtpSchema.safeParse({
       phone: normalized,
       accountType,
@@ -173,17 +203,26 @@ export function PhoneEntryScreen({ navigation, route }: Props) {
             <Text style={styles.prefixText}>+91</Text>
           </View>
           <TextInput
-            style={styles.input}
+            style={[
+              styles.input,
+              activePhoneError
+                ? styles.inputError
+                : livePhoneValidation.isValid
+                  ? styles.inputValid
+                  : null,
+            ]}
             value={phoneInput}
-            onChangeText={(value) => {
-              setPhoneInput(value);
-              if (errorMessage) {
-                setErrorMessage(null);
+            onChangeText={handlePhoneChange}
+            onBlur={() => {
+              if (phoneInput.length > 0) {
+                setPhoneTouched(true);
               }
             }}
             placeholder="9876543210"
             placeholderTextColor={colors.neutral[400]}
             keyboardType="phone-pad"
+            textContentType="telephoneNumber"
+            autoComplete="tel"
             maxLength={13}
             autoFocus
             editable={!submitting}
@@ -191,15 +230,35 @@ export function PhoneEntryScreen({ navigation, route }: Props) {
           />
         </View>
 
-        {errorMessage ? (
+        <View style={styles.inputMetaRow}>
+          <Text
+            style={[
+              styles.inputMetaHint,
+              livePhoneValidation.isValid ? styles.inputMetaValid : null,
+            ]}
+            testID="phone-validation-hint"
+          >
+            {livePhoneValidation.isValid
+              ? 'Valid 10-digit mobile number'
+              : 'Enter 10-digit Indian mobile number starting with 6-9'}
+          </Text>
+          <Text style={styles.digitCounter} testID="phone-digit-counter">
+            {phoneInput.length}/10
+          </Text>
+        </View>
+
+        {activePhoneError ? (
           <View style={styles.errorBox} testID="phone-error">
             <Icon name="alert" size={16} color={colors.status.error} />
-            <Text style={styles.errorText}>{errorMessage}</Text>
+            <Text style={styles.errorText}>{activePhoneError}</Text>
           </View>
         ) : null}
 
         <TouchableOpacity
-          style={[styles.submitButton, submitting && styles.submitDisabled]}
+          style={[
+            styles.submitButton,
+            (submitting || !livePhoneValidation.isValid) && styles.submitDisabled,
+          ]}
           onPress={() => {
             void handleSendOtp();
           }}
@@ -347,6 +406,35 @@ const styles = StyleSheet.create({
     borderRadius: radii.lg,
     borderWidth: 1,
     borderColor: colors.neutral[300],
+  },
+  inputError: {
+    borderColor: colors.status.error,
+    backgroundColor: '#fef2f2',
+  },
+  inputValid: {
+    borderColor: colors.status.success,
+    backgroundColor: '#f0fdf4',
+  },
+  inputMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    marginTop: -spacing.xs,
+  },
+  inputMetaHint: {
+    flex: 1,
+    fontSize: typography.fontSize.caption,
+    color: colors.neutral[500],
+  },
+  inputMetaValid: {
+    color: colors.status.success,
+    fontWeight: '600',
+  },
+  digitCounter: {
+    fontSize: typography.fontSize.caption,
+    fontWeight: '700',
+    color: colors.neutral[500],
   },
   errorBox: {
     flexDirection: 'row',

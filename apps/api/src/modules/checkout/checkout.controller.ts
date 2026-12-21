@@ -7,17 +7,21 @@ import {
   forwardRef,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import { UserRole } from '@yourmart/shared-types';
 import { CheckoutService } from './checkout.service';
 import { OrdersService } from '../orders/orders.service';
 import { CheckoutPreviewDto } from './dto/checkout-preview.dto';
 import { CreateOrderDto } from '../orders/dto/create-order.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
 import { ResourceOwnershipGuard } from '../auth/guards/resource-ownership.guard';
 
 @ApiTags('Checkout & Order Placement')
 @Controller('checkout')
-@UseGuards(JwtAuthGuard, ResourceOwnershipGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, ResourceOwnershipGuard)
+@Roles(UserRole.CUSTOMER)
 @ApiBearerAuth()
 export class CheckoutController {
   constructor(

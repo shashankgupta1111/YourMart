@@ -1,3 +1,5 @@
+import { NativeModules } from 'react-native';
+
 export interface GeoCoordinate {
   latitude: number;
   longitude: number;
@@ -95,6 +97,7 @@ export function buildTileGrid(
   const offsetY = world.y - centerTileY * TILE_SIZE;
 
   const tiles: MapTileDescriptor[] = [];
+  const seenKeys = new Set<string>();
 
   for (let gx = -tileRadius; gx <= tileRadius; gx += 1) {
     for (let gy = -tileRadius; gy <= tileRadius; gy += 1) {
@@ -103,12 +106,17 @@ export function buildTileGrid(
         continue;
       }
       const tileX = (((centerTileX + gx) % maxTileIndex) + maxTileIndex) % maxTileIndex;
+      const key = `${clampedZoom}-${tileX}-${tileY}`;
+      if (seenKeys.has(key)) {
+        continue;
+      }
+      seenKeys.add(key);
 
       const left = viewportWidth / 2 - offsetX + gx * TILE_SIZE;
       const top = viewportHeight / 2 - offsetY + gy * TILE_SIZE;
 
       tiles.push({
-        key: `${clampedZoom}-${tileX}-${tileY}-${gx}-${gy}`,
+        key,
         url: `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${clampedZoom}/${tileY}/${tileX}`,
         left,
         top,
@@ -151,10 +159,14 @@ interface NominatimPlacePayload {
 export function parseNominatimAddress(
   payload: NominatimPlacePayload,
   fallbackCoord: GeoCoordinate,
+  options?: { preserveCoordinate?: boolean },
 ): ResolvedAddress {
   const addr = payload.address ?? {};
-  const lat = payload.lat ? Number(payload.lat) : fallbackCoord.latitude;
-  const lng = payload.lon ? Number(payload.lon) : fallbackCoord.longitude;
+  const preserveCoordinate = options?.preserveCoordinate === true;
+  const lat =
+    preserveCoordinate || !payload.lat ? fallbackCoord.latitude : Number(payload.lat);
+  const lng =
+    preserveCoordinate || !payload.lon ? fallbackCoord.longitude : Number(payload.lon);
 
   const roadPart = [addr.house_number, addr.road ?? addr.pedestrian ?? addr.residential]
     .filter(Boolean)
@@ -225,7 +237,7 @@ export async function reverseGeocodeCoordinate(
   }
 
   const data = (await response.json()) as NominatimPlacePayload;
-  return parseNominatimAddress(data, coord);
+  return parseNominatimAddress(data, coord, { preserveCoordinate: true });
 }
 
 export interface DetectedLocation {
@@ -256,25 +268,71 @@ function getNavigatorGeolocation(): NavigatorGeolocationLike | null {
   return null;
 }
 
-function requestGpsPosition(timeoutMs = 6000): Promise<GeoCoordinate | null> {
+interface NativeDeviceLocationPosition {
+  latitude?: number;
+  longitude?: number;
+  accuracy?: number;
+}
+
+interface NativeDeviceLocationModule {
+  getCurrentPosition?: (timeoutMs: number) => Promise<NativeDeviceLocationPosition | null>;
+}
+
+function isValidCoordinate(lat: unknown, lng: unknown): lat is number {
+  return (
+    typeof lat === 'number' &&
+    typeof lng === 'number' &&
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= -90 &&
+    lat <= 90 &&
+    lng >= -180 &&
+    lng <= 180 &&
+    !(lat === 0 && lng === 0)
+  );
+}
+
+async function requestNativeGpsPosition(timeoutMs: number): Promise<GeoCoordinate | null> {
+  const nativeModule = (NativeModules as { DeviceLocation?: NativeDeviceLocationModule } | undefined)
+    ?.DeviceLocation;
+  if (!nativeModule || typeof nativeModule.getCurrentPosition !== 'function') {
+    return null;
+  }
+
+  try {
+    const pos = await nativeModule.getCurrentPosition(timeoutMs);
+    if (pos && isValidCoordinate(pos.latitude, pos.longitude)) {
+      return {
+        latitude: Number(pos.latitude.toFixed(6)),
+        longitude: Number((pos.longitude as number).toFixed(6)),
+      };
+    }
+  } catch {
+    // Fall through to navigator.geolocation / network fallback
+  }
+
+  return null;
+}
+
+async function requestGpsPosition(timeoutMs = 8000): Promise<GeoCoordinate | null> {
+  const nativeCoord = await requestNativeGpsPosition(timeoutMs);
+  if (nativeCoord) {
+    return nativeCoord;
+  }
+
   const geo = getNavigatorGeolocation();
   if (!geo) {
-    return Promise.resolve(null);
+    return null;
   }
   return new Promise((resolve) => {
     geo.getCurrentPosition(
       (pos) => {
         const lat = pos.coords?.latitude;
         const lng = pos.coords?.longitude;
-        if (
-          typeof lat === 'number' &&
-          typeof lng === 'number' &&
-          Number.isFinite(lat) &&
-          Number.isFinite(lng)
-        ) {
+        if (isValidCoordinate(lat, lng)) {
           resolve({
             latitude: Number(lat.toFixed(6)),
-            longitude: Number(lng.toFixed(6)),
+            longitude: Number((lng as number).toFixed(6)),
           });
           return;
         }

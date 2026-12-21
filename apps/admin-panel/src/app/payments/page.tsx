@@ -1,9 +1,21 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { RefreshCw, RotateCcw } from 'lucide-react';
+import React, { useCallback, useState } from 'react';
+import { RotateCcw } from 'lucide-react';
 import { fetchWithAuth } from '../../lib/api';
-import { ErrorBanner } from '../../components/page-feedback';
+import {
+  buildQueryString,
+  extractErrorMessage,
+  extractListItems,
+  useAdminQuery,
+} from '../../lib/helpers';
+import {
+  DataTableCard,
+  ErrorBanner,
+  PageHeader,
+  RefreshButton,
+  useToast,
+} from '../../components';
 
 interface RefundRecord {
   id: string;
@@ -34,31 +46,23 @@ interface PaymentItem {
 }
 
 export default function PaymentsAdminPage() {
-  const [payments, setPayments] = useState<PaymentItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
   const [statusFilter, setStatusFilter] = useState('');
   const [refundingId, setRefundingId] = useState<string | null>(null);
 
-  const loadPayments = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const endpoint = statusFilter
-        ? `/admin/payments?status=${encodeURIComponent(statusFilter)}`
-        : '/admin/payments';
-      const res = await fetchWithAuth<{ items: PaymentItem[] }>(endpoint);
-      setPayments(res.items ?? []);
-    } catch (err) {
-      setError((err as Error).message || 'Failed to load payments.');
-    } finally {
-      setLoading(false);
-    }
+  const fetchPayments = useCallback(async () => {
+    const res = await fetchWithAuth<{ items: PaymentItem[] }>(
+      `/admin/payments${buildQueryString({ status: statusFilter })}`,
+    );
+    return extractListItems(res);
   }, [statusFilter]);
 
-  useEffect(() => {
-    void loadPayments();
-  }, [loadPayments]);
+  const {
+    data: payments,
+    loading,
+    error,
+    reload: loadPayments,
+  } = useAdminQuery(fetchPayments, [], 'Failed to load payments.');
 
   async function handleIssueRefund(payment: PaymentItem) {
     const reason = prompt('Enter auditable refund reason (e.g. Damaged item):');
@@ -72,7 +76,7 @@ export default function PaymentsAdminPage() {
 
     const parsedAmount = amountStr.trim() ? Number(amountStr.trim()) : undefined;
     if (parsedAmount !== undefined && (Number.isNaN(parsedAmount) || parsedAmount < 1)) {
-      alert('Refund amount must be a valid number >= 1.');
+      toast.warning('Refund amount must be a valid number >= 1.');
       return;
     }
 
@@ -86,54 +90,42 @@ export default function PaymentsAdminPage() {
           reason: reason.trim(),
         }),
       });
+      toast.success('Refund issued and logged to audit trail.');
       await loadPayments();
     } catch (err) {
-      alert(`Refund failed: ${(err as Error).message}`);
+      toast.error(`Refund failed: ${extractErrorMessage(err, 'Unable to issue refund.')}`);
     } finally {
       setRefundingId(null);
     }
   }
 
   return (
-    <div className="p-8 max-w-7xl mx-auto w-full space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Payments &amp; Refunds Ledger
-          </h1>
-          <p className="text-sm text-slate-500">
-            Track Razorpay settlements, webhook status, and initiate audited customer refunds.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg shadow-xs text-slate-700 font-medium"
-          >
-            <option value="">All Statuses</option>
-            <option value="PENDING">PENDING</option>
-            <option value="COMPLETED">COMPLETED</option>
-            <option value="FAILED">FAILED</option>
-            <option value="REFUNDED">REFUNDED</option>
-          </select>
-
-          <button
-            type="button"
-            onClick={loadPayments}
-            disabled={loading}
-            className="flex items-center gap-2 px-3 py-2 text-sm font-medium bg-white border border-slate-300 rounded-lg hover:bg-slate-50 text-slate-700 shadow-xs disabled:opacity-50"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
-          </button>
-        </div>
-      </div>
+    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6">
+      <PageHeader
+        title="Payments & Refunds Ledger"
+        description="Track Razorpay settlements, webhook status, and initiate audited customer refunds."
+        actions={
+          <>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg shadow-xs text-slate-700 font-medium"
+            >
+              <option value="">All Statuses</option>
+              <option value="PENDING">PENDING</option>
+              <option value="COMPLETED">COMPLETED</option>
+              <option value="FAILED">FAILED</option>
+              <option value="REFUNDED">REFUNDED</option>
+            </select>
+            <RefreshButton loading={loading} onClick={loadPayments} />
+          </>
+        }
+      />
 
       {error && <ErrorBanner message={error} onRetry={loadPayments} />}
 
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-        <table className="w-full text-left text-sm text-slate-600">
+      <DataTableCard>
+        <table className="w-full min-w-[780px] text-left text-sm text-slate-600">
           <thead className="bg-slate-50/70 border-b border-slate-200 text-xs uppercase font-semibold text-slate-500">
             <tr>
               <th className="px-6 py-4">Order &amp; Gateway Ref</th>
@@ -222,7 +214,7 @@ export default function PaymentsAdminPage() {
             )}
           </tbody>
         </table>
-      </div>
+      </DataTableCard>
     </div>
   );
 }

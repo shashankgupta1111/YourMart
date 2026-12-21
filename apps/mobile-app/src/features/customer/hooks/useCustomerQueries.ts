@@ -187,6 +187,7 @@ export function useSyncCartToServerMutation() {
       await customerApi.clearCart();
       let latestCart = await customerApi.addCartItem({
         shopProductId: firstItem.shopProductId,
+        ...(firstItem.variantId ? { variantId: firstItem.variantId } : {}),
         quantity: firstItem.quantity,
         replaceExisting: true,
       });
@@ -194,6 +195,7 @@ export function useSyncCartToServerMutation() {
       for (const nextItem of restItems) {
         latestCart = await customerApi.addCartItem({
           shopProductId: nextItem.shopProductId,
+          ...(nextItem.variantId ? { variantId: nextItem.variantId } : {}),
           quantity: nextItem.quantity,
         });
       }
@@ -495,5 +497,35 @@ export function useProductReviewsQuery(
     queryKey: customerQueryKeys.productReviews(shopProductId, page, limit),
     queryFn: () => customerApi.listProductReviews(shopProductId, { page, limit }),
     enabled: Boolean(shopProductId) && enabled,
+  });
+}
+
+export function useAvailableCouponsQuery(
+  params?: { shopId?: string; subtotal?: number },
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: [UserRole.CUSTOMER, 'available-coupons', params?.shopId ?? 'all', params?.subtotal ?? 0],
+    queryFn: () => customerApi.getAvailableCoupons(params),
+    enabled,
+  });
+}
+
+export function useReorderMutation() {
+  const queryClient = useQueryClient();
+  const syncFromServer = useCustomerCartStore((state) => state.syncFromServer);
+
+  return useMutation({
+    mutationFn: ({ orderId, replaceExisting = true }: { orderId: string; replaceExisting?: boolean }) =>
+      customerApi.reorderOrder(orderId, replaceExisting),
+    onSuccess: async () => {
+      try {
+        const freshCart = await customerApi.getCart();
+        syncFromServer(freshCart);
+        queryClient.setQueryData(customerQueryKeys.cart(), freshCart);
+      } catch {
+        void queryClient.invalidateQueries({ queryKey: customerQueryKeys.cart() });
+      }
+    },
   });
 }

@@ -12,6 +12,7 @@ import { PrismaService } from '../../core/database/prisma.service';
 import { OtpService } from './otp.service';
 import { TokenService } from './token.service';
 import {
+  DEFAULT_SHOP_DISCOVERY_RADIUS_KM,
   FEATURE_FLAG_KEYS,
   FeatureFlagsService,
   PublicAuthConfig,
@@ -73,6 +74,19 @@ export class AuthService {
         googleClientId: null,
         devGoogleAuthAvailable: false,
         ratingsReviewsEnabled: true,
+        shopDiscoveryRadiusKm: DEFAULT_SHOP_DISCOVERY_RADIUS_KM,
+        codEnabled: true,
+        onlinePaymentsEnabled: true,
+        couponsEnabled: true,
+        orderCancellationEnabled: true,
+        maintenanceMode: false,
+        vendorSelfRegistrationEnabled: true,
+        deliveryPartnerRegistrationEnabled: true,
+        liveTrackingEnabled: true,
+        oneTapReorderEnabled: true,
+        productVariantsEnabled: true,
+        autoDispatchEnabled: true,
+        codFloatingCashLimitEnabled: true,
       };
     }
     return await this.featureFlagsService.getPublicAuthConfig();

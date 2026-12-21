@@ -16,5 +16,18 @@ export function useFeatureFlags(
     ...query,
     googleLoginEnabled: query.data?.googleLoginEnabled ?? false,
     ratingsReviewsEnabled: query.data?.ratingsReviewsEnabled ?? true,
+    shopDiscoveryRadiusKm: query.data?.shopDiscoveryRadiusKm ?? 10,
+    codEnabled: query.data?.codEnabled ?? true,
+    onlinePaymentsEnabled: query.data?.onlinePaymentsEnabled ?? true,
+    couponsEnabled: query.data?.couponsEnabled ?? true,
+    orderCancellationEnabled: query.data?.orderCancellationEnabled ?? true,
+    maintenanceMode: query.data?.maintenanceMode ?? false,
+    vendorSelfRegistrationEnabled: query.data?.vendorSelfRegistrationEnabled ?? true,
+    deliveryPartnerRegistrationEnabled: query.data?.deliveryPartnerRegistrationEnabled ?? true,
+    liveTrackingEnabled: query.data?.liveTrackingEnabled ?? true,
+    oneTapReorderEnabled: query.data?.oneTapReorderEnabled ?? true,
+    productVariantsEnabled: query.data?.productVariantsEnabled ?? true,
+    autoDispatchEnabled: query.data?.autoDispatchEnabled ?? true,
+    codFloatingCashLimitEnabled: query.data?.codFloatingCashLimitEnabled ?? true,
   };
 }

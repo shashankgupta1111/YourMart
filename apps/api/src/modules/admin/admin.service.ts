@@ -214,7 +214,24 @@ export class AdminService {
     const updated = await this.prisma.user.update({
       where: { id: userId },
       data: { isActive },
+      select: {
+        id: true,
+        phone: true,
+        email: true,
+        name: true,
+        role: true,
+        isActive: true,
+        createdAt: true,
+        updatedAt: true,
+      },
     });
+
+    if (!isActive && this.prisma.refreshToken?.updateMany) {
+      await this.prisma.refreshToken.updateMany({
+        where: { userId, isRevoked: false },
+        data: { isRevoked: true },
+      });
+    }
 
     await this.prisma.auditLog.create({
       data: {
