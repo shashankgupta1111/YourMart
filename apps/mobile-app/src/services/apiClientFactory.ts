@@ -4,7 +4,6 @@ import axios, {
   AxiosResponse,
   InternalAxiosRequestConfig,
 } from 'axios';
-import { Platform } from 'react-native';
 import {
   ApiResponseEnvelope,
   AuthTokensResponse,
@@ -14,11 +13,9 @@ import {
 import { createApiClient, YourMartApiClient } from '@yourmart/api-client';
 import { useSessionRegistryStore } from '../stores/sessionRegistryStore';
 
-const DEFAULT_ANDROID_API_URL = 'http://10.0.2.2:4000/api/v1';
-const DEFAULT_IOS_API_URL = 'http://localhost:4000/api/v1';
+const DEFAULT_API_URL = 'https://yourmart-7zsh.vercel.app/api/v1';
 
-let configuredApiBaseUrl: string =
-  Platform.OS === 'android' ? DEFAULT_ANDROID_API_URL : DEFAULT_IOS_API_URL;
+let configuredApiBaseUrl: string = DEFAULT_API_URL;
 
 export function getApiBaseUrl(): string {
   return configuredApiBaseUrl;
