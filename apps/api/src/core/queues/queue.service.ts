@@ -56,7 +56,7 @@ export class QueueService implements OnModuleInit, OnModuleDestroy {
   constructor(@Optional() private readonly redisService?: RedisService) {}
 
   onModuleInit(): void {
-    if (process.env.NODE_ENV === 'test') {
+    if (process.env.NODE_ENV === 'test' || process.env.VERCEL) {
       return;
     }
     this.startPolling();

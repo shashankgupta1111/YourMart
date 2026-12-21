@@ -23,9 +23,11 @@ describe('AdminService', () => {
       order: {
         count: jest.fn(),
         findMany: jest.fn(),
+        aggregate: jest.fn(),
       },
       subscriptionPayment: {
         findMany: jest.fn(),
+        aggregate: jest.fn(),
       },
       deliveryPartner: {
         count: jest.fn(),
@@ -62,17 +64,15 @@ describe('AdminService', () => {
         .mockResolvedValueOnce(500) // totalOrders
         .mockResolvedValueOnce(45); // todayOrders
 
-      mockPrisma.order.findMany
-        .mockResolvedValueOnce([
-          { totalAmount: 400.0, createdAt: new Date() },
-          { totalAmount: 600.0, createdAt: new Date(Date.now() - 86400000 * 2) },
-        ])
-        .mockResolvedValueOnce([]); // recentOrders
+      mockPrisma.order.aggregate
+        .mockResolvedValueOnce({ _sum: { totalAmount: 1000.0 } }) // totalGmv
+        .mockResolvedValueOnce({ _sum: { totalAmount: 400.0 } }); // todayGmv
 
-      mockPrisma.subscriptionPayment.findMany.mockResolvedValue([
-        { amount: 599.0 },
-        { amount: 999.0 },
-      ]);
+      mockPrisma.order.findMany.mockResolvedValueOnce([]); // recentOrders
+
+      mockPrisma.subscriptionPayment.aggregate.mockResolvedValue({
+        _sum: { amount: 1598.0 },
+      });
 
       mockPrisma.deliveryPartner.count.mockResolvedValue(5); // online drivers
       mockPrisma.auditLog.findMany.mockResolvedValue([]); // recent audit logs

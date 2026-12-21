@@ -35,8 +35,9 @@ export class AdminService {
       openShopsCount,
       totalOrders,
       todayOrders,
-      allCompletedOrders,
-      subscriptionPayments,
+      totalGmvAgg,
+      todayGmvAgg,
+      subscriptionRevAgg,
       onlineDriversCount,
       recentOrders,
       recentAuditLogs,
@@ -50,16 +51,25 @@ export class AdminService {
       this.prisma.shop.count({ where: { isOpen: true } }),
       this.prisma.order.count(),
       this.prisma.order.count({ where: { createdAt: { gte: startOfToday } } }),
-      this.prisma.order.findMany({
+      this.prisma.order.aggregate({
         where: {
           status: {
             notIn: [OrderStatus.CANCELLED, OrderStatus.REJECTED],
           },
         },
-        select: { totalAmount: true, createdAt: true },
+        _sum: { totalAmount: true },
       }),
-      this.prisma.subscriptionPayment.findMany({
-        select: { amount: true },
+      this.prisma.order.aggregate({
+        where: {
+          status: {
+            notIn: [OrderStatus.CANCELLED, OrderStatus.REJECTED],
+          },
+          createdAt: { gte: startOfToday },
+        },
+        _sum: { totalAmount: true },
+      }),
+      this.prisma.subscriptionPayment.aggregate({
+        _sum: { amount: true },
       }),
       this.prisma.deliveryPartner.count({ where: { isOnline: true } }),
       this.prisma.order.findMany({
@@ -79,15 +89,9 @@ export class AdminService {
       }),
     ]);
 
-    const totalGmv = allCompletedOrders.reduce((sum, o) => sum + Number(o.totalAmount), 0);
-    const todayGmv = allCompletedOrders
-      .filter((o) => o.createdAt >= startOfToday)
-      .reduce((sum, o) => sum + Number(o.totalAmount), 0);
-
-    const totalSubscriptionRevenue = subscriptionPayments.reduce(
-      (sum, p) => sum + Number(p.amount),
-      0,
-    );
+    const totalGmv = Number(totalGmvAgg._sum.totalAmount ?? 0);
+    const todayGmv = Number(todayGmvAgg._sum.totalAmount ?? 0);
+    const totalSubscriptionRevenue = Number(subscriptionRevAgg._sum.amount ?? 0);
 
     return {
       kpi: {

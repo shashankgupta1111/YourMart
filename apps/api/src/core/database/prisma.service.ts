@@ -12,6 +12,10 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
   }
 
   async onModuleInit() {
+    // On Vercel serverless, connect lazily on first query so cold starts don't block app.init()
+    if (process.env.VERCEL) {
+      return;
+    }
     try {
       await this.$connect();
       this.logger.log('Connected to PostgreSQL via Prisma');

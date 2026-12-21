@@ -188,6 +188,7 @@ const FLAG_CACHE_TTL_MS = 60_000;
 export class FeatureFlagsService {
   private readonly logger = new Logger(FeatureFlagsService.name);
   private defaultsEnsured = false;
+  private allFlagsLoadedUntil = 0;
   private flagCache = new Map<
     string,
     { enabled: boolean; value: string | null; expiresAt: number }
@@ -199,23 +200,63 @@ export class FeatureFlagsService {
     if (this.defaultsEnsured) {
       return;
     }
-    for (const def of DEFAULT_FLAGS) {
-      await this.prisma.featureFlag.upsert({
-        where: { key: def.key },
-        update: {
-          name: def.name,
-          description: def.description,
-        },
-        create: {
-          key: def.key,
-          name: def.name,
-          description: def.description,
-          enabled: def.enabled,
-          value: def.value ?? null,
-        },
-      });
+    const existingRows = this.prisma.featureFlag.findMany
+      ? await this.prisma.featureFlag.findMany({
+          select: { key: true, name: true, description: true },
+        })
+      : [];
+    const existingMap = new Map(existingRows.map((row) => [row.key, row]));
+
+    const toUpsert = DEFAULT_FLAGS.filter((def) => {
+      const existing = existingMap.get(def.key);
+      return !existing || existing.name !== def.name || existing.description !== def.description;
+    });
+
+    if (toUpsert.length > 0) {
+      await Promise.all(
+        toUpsert.map((def) =>
+          this.prisma.featureFlag.upsert({
+            where: { key: def.key },
+            update: {
+              name: def.name,
+              description: def.description,
+            },
+            create: {
+              key: def.key,
+              name: def.name,
+              description: def.description,
+              enabled: def.enabled,
+              value: def.value ?? null,
+            },
+          }),
+        ),
+      );
     }
     this.defaultsEnsured = true;
+  }
+
+  private async preloadAllFlags(): Promise<void> {
+    const now = Date.now();
+    if (this.allFlagsLoadedUntil > now) {
+      return;
+    }
+    if (!this.prisma.featureFlag.findMany) {
+      return;
+    }
+    const rows = await this.prisma.featureFlag.findMany({
+      select: { key: true, enabled: true, value: true },
+    });
+    const expiresAt = now + FLAG_CACHE_TTL_MS;
+    const rowMap = new Map(rows.map((row) => [row.key, row]));
+    for (const def of DEFAULT_FLAGS) {
+      const row = rowMap.get(def.key);
+      this.flagCache.set(def.key, {
+        enabled: row ? row.enabled : def.enabled,
+        value: row ? (row.value ?? def.value ?? null) : (def.value ?? null),
+        expiresAt,
+      });
+    }
+    this.allFlagsLoadedUntil = expiresAt;
   }
 
   async listFlags(): Promise<FeatureFlagItem[]> {
@@ -371,6 +412,7 @@ export class FeatureFlagsService {
   }
 
   async getPublicAuthConfig(): Promise<PublicAuthConfig> {
+    await this.preloadAllFlags();
     const [
       googleLoginEnabled,
       ratingsReviewsEnabled,

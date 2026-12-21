@@ -6,6 +6,7 @@ import {
   Delete,
   Param,
   Body,
+  Header,
   UseGuards,
   Query,
 } from '@nestjs/common';
@@ -27,6 +28,7 @@ export class CategoriesController {
 
   @Public()
   @Get()
+  @Header('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300')
   @ApiOperation({ summary: 'List all active vendor & shop categories' })
   @ApiResponse({ status: 200, description: 'List of categories with attributes' })
   async findAll(@Query('all') all?: string) {

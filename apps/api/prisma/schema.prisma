@@ -233,6 +233,7 @@ model Notification {
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, accountType, isRead])
+  @@index([userId, accountType, createdAt(sort: Desc)])
   @@map("notifications")
 }
 
@@ -294,6 +295,7 @@ model Vendor {
   deliveryStaff         VendorDeliveryStaff[]
   payoutEntries         PayoutLedgerEntry[]
 
+  @@index([verificationStatus])
   @@map("vendors")
 }
 
@@ -461,6 +463,8 @@ model ShopProduct {
 
   @@unique([shopId, productId])
   @@index([shopId])
+  @@index([shopId, isActive])
+  @@index([productId])
   @@map("shop_products")
 }
 
@@ -560,6 +564,10 @@ model Order {
   @@index([userId])
   @@index([shopId])
   @@index([status])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([shopId, status, createdAt(sort: Desc)])
+  @@index([status, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
   @@map("orders")
 }
 
@@ -580,6 +588,7 @@ model OrderItem {
   itemReview    ItemReview?
 
   @@index([orderId])
+  @@index([shopProductId])
   @@map("order_items")
 }
 
@@ -614,6 +623,7 @@ model Payment {
   refunds          Refund[]
 
   @@index([orderId])
+  @@index([status, createdAt(sort: Desc)])
   @@map("payments")
 }
 
@@ -664,6 +674,7 @@ model DeliveryPartner {
   codCashEntries      DeliveryCodLedger[]
 
   @@index([location], type: Gist, map: "delivery_partners_location_gix")
+  @@index([isOnline, isVerified])
   @@map("delivery_partners")
 }
 
@@ -697,6 +708,7 @@ model Delivery {
   trackingEvents DeliveryTrackingEvent[]
   review         DeliveryPartnerReview?
 
+  @@index([status, createdAt(sort: Desc)])
   @@map("deliveries")
 }
 
@@ -728,6 +740,7 @@ model DeliveryTrackingEvent {
   delivery   Delivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
 
   @@index([deliveryId])
+  @@index([deliveryId, createdAt(sort: Desc)])
   @@map("delivery_tracking_events")
 }
 
@@ -813,6 +826,7 @@ model Coupon {
   isActive       Boolean            @default(true) @map("is_active")
   redemptions    CouponRedemption[]
 
+  @@index([isActive, validFrom, validUntil])
   @@map("coupons")
 }
 
@@ -953,6 +967,7 @@ model AuditLog {
   actor      User?    @relation("ActorAuditLogs", fields: [actorId], references: [id])
 
   @@index([entityType, entityId])
+  @@index([createdAt(sort: Desc)])
   @@map("audit_logs")
 }
 

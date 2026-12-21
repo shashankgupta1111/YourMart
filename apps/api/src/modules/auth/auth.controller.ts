@@ -3,6 +3,7 @@ import {
   Post,
   Get,
   Body,
+  Header,
   UseGuards,
   HttpCode,
   HttpStatus,
@@ -33,6 +34,7 @@ export class AuthController {
 
   @Public()
   @Get('config')
+  @Header('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=60')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Retrieve public authentication feature flags and OAuth config' })
   @ApiResponse({ status: 200, description: 'Public auth feature configuration' })

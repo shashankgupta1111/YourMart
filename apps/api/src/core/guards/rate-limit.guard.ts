@@ -32,6 +32,20 @@ interface MemoryBucket {
   resetAt: number;
 }
 
+const RATE_LIMIT_LUA_SCRIPT = `
+local current = redis.call('INCR', KEYS[1])
+if current == 1 then
+  redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1]))
+  return {current, tonumber(ARGV[1])}
+end
+local ttl = redis.call('TTL', KEYS[1])
+if ttl < 0 then
+  redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1]))
+  ttl = tonumber(ARGV[1])
+end
+return {current, ttl}
+`;
+
 @Injectable()
 export class RateLimitGuard implements CanActivate {
   private readonly memoryBuckets = new Map<string, MemoryBucket>();
@@ -111,12 +125,15 @@ export class RateLimitGuard implements CanActivate {
     const client = this.redis.getClient();
     if (client && client.status === 'ready') {
       try {
-        const count = await client.incr(key);
-        if (count === 1) {
-          await client.expire(key, ttlSeconds);
-          return { count, ttlRemaining: ttlSeconds };
-        }
-        const ttl = await client.ttl(key);
+        // Atomic 1-round-trip Lua script (halves Upstash Redis latency & commands per request)
+        const result = (await client.eval(
+          RATE_LIMIT_LUA_SCRIPT,
+          1,
+          key,
+          String(ttlSeconds),
+        )) as [number, number];
+        const count = Number(result?.[0] ?? 1);
+        const ttl = Number(result?.[1] ?? ttlSeconds);
         return {
           count,
           ttlRemaining: ttl > 0 ? ttl : ttlSeconds,

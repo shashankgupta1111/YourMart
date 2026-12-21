@@ -130,7 +130,7 @@ export class RealtimeService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   async onModuleInit(): Promise<void> {
-    if (process.env.NODE_ENV === 'test') {
+    if (process.env.NODE_ENV === 'test' || process.env.VERCEL) {
       return;
     }
     const baseClient = this.redisService?.getClient() ?? null;

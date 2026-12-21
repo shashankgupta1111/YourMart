@@ -27,10 +27,18 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   private hasLoggedUnavailable = false;
 
   onModuleInit() {
-    const redisUrl = process.env.REDIS_URL || 'redis://localhost:6379';
+    const configuredUrl = process.env.REDIS_URL?.trim();
+    if (!configuredUrl && (process.env.VERCEL || process.env.NODE_ENV === 'production')) {
+      this.logger.log(
+        'REDIS_URL not configured in serverless/production environment; using in-memory fallback.',
+      );
+      return;
+    }
+    const redisUrl = configuredUrl || 'redis://localhost:6379';
     try {
       this.client = new Redis(redisUrl, {
-        maxRetriesPerRequest: 3,
+        maxRetriesPerRequest: 2,
+        connectTimeout: 3_000,
         retryStrategy: (times) => {
           if (process.env.NODE_ENV !== 'production' && times > 3) {
             return 60_000; // Check once per minute in local dev when Redis is offline

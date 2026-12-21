@@ -42,36 +42,54 @@ interface NearbyShopRawRow {
 @Injectable()
 export class CustomerService {
   private readonly logger = new Logger(CustomerService.name);
+  private categoriesCache: {
+    data: Awaited<ReturnType<PrismaService['vendorCategory']['findMany']>>;
+    expiresAt: number;
+  } | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly featureFlagsService?: FeatureFlagsService,
   ) {}
 
-  /**
-   * Home discovery feed: categories, nearby shops, and recent active banners
-   */
-  async getHomeFeed(lat?: number, lng?: number) {
+  private async getCachedHomeCategories() {
+    const now = Date.now();
+    if (this.categoriesCache && this.categoriesCache.expiresAt > now) {
+      return this.categoriesCache.data;
+    }
     const categories = await this.prisma.vendorCategory.findMany({
       where: { isActive: true },
       take: 12,
       orderBy: { sortOrder: 'asc' },
     });
-
-    let nearbyShops: NearbyShopResult[] = [];
-    if (lat !== undefined && lng !== undefined) {
-      const discoveryConfig = this.featureFlagsService
-        ? await this.featureFlagsService.getShopDiscoveryRadiusConfig()
-        : { enabled: false, radiusKm: DEFAULT_SHOP_DISCOVERY_RADIUS_KM };
-
-      nearbyShops = await this.findNearbyShops({
-        lat,
-        lng,
-        radiusKm: discoveryConfig.radiusKm,
-        page: 1,
-        limit: 10,
-      });
+    if (process.env.NODE_ENV !== 'test') {
+      this.categoriesCache = {
+        data: categories,
+        expiresAt: now + 5 * 60_000, // 5 min TTL
+      };
     }
+    return categories;
+  }
+
+  /**
+   * Home discovery feed: categories and nearby shops fetched in parallel
+   */
+  async getHomeFeed(lat?: number, lng?: number) {
+    const categoriesPromise = this.getCachedHomeCategories();
+    const nearbyShopsPromise: Promise<NearbyShopResult[]> =
+      lat !== undefined && lng !== undefined
+        ? this.findNearbyShops({
+            lat,
+            lng,
+            page: 1,
+            limit: 10,
+          })
+        : Promise.resolve([]);
+
+    const [categories, nearbyShops] = await Promise.all([
+      categoriesPromise,
+      nearbyShopsPromise,
+    ]);
 
     return {
       categories,

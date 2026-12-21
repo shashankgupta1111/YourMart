@@ -169,7 +169,7 @@ export class PayoutsService {
     const safeLimit = Math.min(100, Math.max(1, Number(limit) || 20));
     const skip = (safePage - 1) * safeLimit;
 
-    const [total, entries, allTotals] = await Promise.all([
+    const [total, entries, groupedTotals] = await Promise.all([
       this.prisma.payoutLedgerEntry.count({ where: { vendorId: vendor.id } }),
       this.prisma.payoutLedgerEntry.findMany({
         where: { vendorId: vendor.id },
@@ -180,14 +180,13 @@ export class PayoutsService {
         skip,
         take: safeLimit,
       }),
-      this.prisma.payoutLedgerEntry.findMany({
+      this.prisma.payoutLedgerEntry.groupBy({
+        by: ['status'],
         where: { vendorId: vendor.id },
-        select: {
-          grossAmount: true,
+        _sum: {
           commissionAmount: true,
           taxWithheld: true,
           netPayout: true,
-          status: true,
         },
       }),
     ]);
@@ -197,10 +196,10 @@ export class PayoutsService {
     let totalCommission = 0;
     let totalTaxWithheld = 0;
 
-    for (const row of allTotals) {
-      const net = Number(row.netPayout);
-      totalCommission += Number(row.commissionAmount);
-      totalTaxWithheld += Number(row.taxWithheld);
+    for (const row of groupedTotals) {
+      const net = Number(row._sum.netPayout ?? 0);
+      totalCommission += Number(row._sum.commissionAmount ?? 0);
+      totalTaxWithheld += Number(row._sum.taxWithheld ?? 0);
       if (row.status === PayoutStatus.PAID) {
         paidPayout += net;
       } else if (row.status === PayoutStatus.PENDING || row.status === PayoutStatus.PROCESSING) {
@@ -249,7 +248,7 @@ export class PayoutsService {
     const safeLimit = Math.min(100, Math.max(1, Number(limit) || 20));
     const skip = (safePage - 1) * safeLimit;
 
-    const [total, entries, allTotals, codEntries] = await Promise.all([
+    const [total, entries, groupedTotals, codEntries] = await Promise.all([
       this.prisma.payoutLedgerEntry.count({ where: { partnerId: partner.id } }),
       this.prisma.payoutLedgerEntry.findMany({
         where: { partnerId: partner.id },
@@ -260,9 +259,10 @@ export class PayoutsService {
         skip,
         take: safeLimit,
       }),
-      this.prisma.payoutLedgerEntry.findMany({
+      this.prisma.payoutLedgerEntry.groupBy({
+        by: ['status'],
         where: { partnerId: partner.id },
-        select: { netPayout: true, status: true },
+        _sum: { netPayout: true },
       }),
       this.prisma.deliveryCodLedger.findMany({
         where: { partnerId: partner.id },
@@ -273,8 +273,8 @@ export class PayoutsService {
 
     let pendingPayout = 0;
     let paidPayout = 0;
-    for (const row of allTotals) {
-      const net = Number(row.netPayout);
+    for (const row of groupedTotals) {
+      const net = Number(row._sum.netPayout ?? 0);
       if (row.status === PayoutStatus.PAID) {
         paidPayout += net;
       } else if (row.status === PayoutStatus.PENDING || row.status === PayoutStatus.PROCESSING) {
@@ -322,7 +322,7 @@ export class PayoutsService {
     if (params.recipientType) where.recipientType = params.recipientType;
     if (params.status) where.status = params.status;
 
-    const [total, items, aggregates] = await Promise.all([
+    const [total, items, groupedAggregates] = await Promise.all([
       this.prisma.payoutLedgerEntry.count({ where }),
       this.prisma.payoutLedgerEntry.findMany({
         where,
@@ -341,20 +341,21 @@ export class PayoutsService {
         skip,
         take: limit,
       }),
-      this.prisma.payoutLedgerEntry.findMany({
-        select: { netPayout: true, commissionAmount: true, status: true },
+      this.prisma.payoutLedgerEntry.groupBy({
+        by: ['status'],
+        _sum: { netPayout: true, commissionAmount: true },
       }),
     ]);
 
     let pendingTotal = 0;
     let paidTotal = 0;
     let commissionTotal = 0;
-    for (const row of aggregates) {
-      commissionTotal += Number(row.commissionAmount);
+    for (const row of groupedAggregates) {
+      commissionTotal += Number(row._sum.commissionAmount ?? 0);
       if (row.status === PayoutStatus.PAID) {
-        paidTotal += Number(row.netPayout);
+        paidTotal += Number(row._sum.netPayout ?? 0);
       } else if (row.status === PayoutStatus.PENDING || row.status === PayoutStatus.PROCESSING) {
-        pendingTotal += Number(row.netPayout);
+        pendingTotal += Number(row._sum.netPayout ?? 0);
       }
     }
 
