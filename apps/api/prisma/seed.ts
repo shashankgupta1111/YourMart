@@ -1076,7 +1076,7 @@ async function main() {
     },
   });
 
-  await prisma.deliveryPartner.upsert({
+  const testPartner = await prisma.deliveryPartner.upsert({
     where: { userId: testDriverUser.id },
     update: {},
     create: {
@@ -1084,11 +1084,91 @@ async function main() {
       vehicleType: 'BIKE',
       isOnline: true,
       isVerified: true,
-      currentLat: 12.9716,
-      currentLng: 77.5946,
+      currentLat: 12.9352,
+      currentLng: 77.6245,
       lastLocationAt: new Date(),
     },
   });
+
+  try {
+    await prisma.$executeRawUnsafe(
+      `UPDATE delivery_partners SET location = ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography WHERE id = $3::uuid`,
+      77.6245,
+      12.9352,
+      testPartner.id,
+    );
+  } catch {
+    // Ignore if PostGIS extension is unavailable
+  }
+
+  // Seed browseable test coupons
+  console.log('  -> Seeding promotional test coupons...');
+  const validFrom = new Date();
+  const validUntil = new Date(Date.now() + 180 * 24 * 60 * 60 * 1000);
+  await prisma.coupon.upsert({
+    where: { code: 'WELCOME50' },
+    update: { isActive: true, validUntil },
+    create: {
+      code: 'WELCOME50',
+      description: '20% off up to ₹100 on your first YourMart order',
+      discountType: 'PERCENTAGE',
+      discountValue: 20,
+      minOrderValue: 149,
+      maxDiscount: 100,
+      maxUsesPerUser: 1,
+      firstOrderOnly: true,
+      validFrom,
+      validUntil,
+      isActive: true,
+    },
+  });
+  await prisma.coupon.upsert({
+    where: { code: 'SAVE30' },
+    update: { isActive: true, validUntil },
+    create: {
+      code: 'SAVE30',
+      description: 'Flat ₹30 off on orders above ₹199',
+      discountType: 'FIXED',
+      discountValue: 30,
+      minOrderValue: 199,
+      maxUsesPerUser: 5,
+      firstOrderOnly: false,
+      validFrom,
+      validUntil,
+      isActive: true,
+    },
+  });
+
+  // Seed sample product variants on the first Test Mart shop product
+  const firstTestProduct = await prisma.shopProduct.findFirst({
+    where: { shopId: testShop.id },
+    orderBy: { createdAt: 'asc' },
+  });
+  if (firstTestProduct) {
+    const basePrice = Number(firstTestProduct.price);
+    await prisma.productVariant.upsert({
+      where: { sku: `YM-${firstTestProduct.id.slice(0, 8)}-500G` },
+      update: {},
+      create: {
+        shopProductId: firstTestProduct.id,
+        sku: `YM-${firstTestProduct.id.slice(0, 8)}-500G`,
+        name: '500g Pack',
+        attributes: { weight: '500g' },
+        price: basePrice,
+      },
+    });
+    await prisma.productVariant.upsert({
+      where: { sku: `YM-${firstTestProduct.id.slice(0, 8)}-1KG` },
+      update: {},
+      create: {
+        shopProductId: firstTestProduct.id,
+        sku: `YM-${firstTestProduct.id.slice(0, 8)}-1KG`,
+        name: '1kg Value Pack',
+        attributes: { weight: '1kg' },
+        price: Math.round(basePrice * 1.85 * 100) / 100,
+      },
+    });
+  }
 
   console.log('✅ YourMart database seeding completed successfully!');
 }

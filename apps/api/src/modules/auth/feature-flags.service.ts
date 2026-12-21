@@ -202,7 +202,10 @@ export class FeatureFlagsService {
     for (const def of DEFAULT_FLAGS) {
       await this.prisma.featureFlag.upsert({
         where: { key: def.key },
-        update: {},
+        update: {
+          name: def.name,
+          description: def.description,
+        },
         create: {
           key: def.key,
           name: def.name,
